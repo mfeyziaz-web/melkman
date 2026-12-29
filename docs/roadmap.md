@@ -30,7 +30,8 @@
 - [x] Dedicated D1 binding added to Worker configuration.
 - [ ] Configure Telegram secrets securely and deploy the Worker.
 - [x] Add initial role-aware property workflows (create draft, list, status update).\n- [x] Add tenant-scoped customer service foundations with encrypted-field-only input and access tests.\n- [x] Implement AES-256-GCM field encryption and separate HMAC-SHA-256 phone lookup digest with automated tests.
-- [ ] Add key identifiers and key-rotation/migration support before production customer records.
+- [x] Add key-identified encryption envelopes and old-key selection support.
+- [ ] Implement controlled key-rotation/migration jobs, verification, and rollback before production customer records.
 - [ ] Configure dedicated Worker secrets and complete security review before real customer onboarding.\n- [ ] Add Telegram customer workflows after the encryption release gate passes.\n- [x] Add richer property editing/search.
 - [ ] Add private media archive using Telegram file IDs.
 
