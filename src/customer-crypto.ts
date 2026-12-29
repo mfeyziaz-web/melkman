@@ -106,5 +106,5 @@ export async function createPhoneLookupHmac(phone: string, phoneLookupKeyBase64U
   if (!/^\+?[0-9]{7,15}$/.test(normalized)) throw new Error("Invalid phone number");
   const key = await importHmacKey(phoneLookupKeyBase64Url);
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(normalized));
-  return encodeBase64Url(new Uint8Array(signature)).replace(/-/g, "+").replace(/_/g, "/");
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
 }
