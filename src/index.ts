@@ -160,14 +160,14 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
   if (command === "/newproperty") {
     const parts = argument.split(/\s+/).filter(Boolean);
     const officeId = parts[0] ?? "";
-    if (!/^[0-9a-f-]{36}$/i.test(officeId) || parts.length < 4 || parts.length > 6) {
+    if (!/^[0-9a-f-]{36}$/i.test(officeId) || parts.length < 4) {
       return "نمونه: /newproperty شناسه‌دفتر کدملک sale apartment [متراژ] [محله]";
     }
     const area = parts[4] === undefined ? null : Number(parts[4]);
     if (parts[4] !== undefined && (!Number.isFinite(area) || area === null)) return "متراژ باید عدد معتبر باشد.";
     const result = await createProperty(db, officeId, telegramUserId, {
       propertyCode: parts[1]!, dealType: parts[2] as DealType, propertyType: parts[3] as PropertyType,
-      areaSqm: area, neighborhood: parts[5] ?? null
+      areaSqm: area, neighborhood: parts.length > 5 ? parts.slice(5).join(" ") : null
     });
     return result.ok ? "پروندهٔ ملک به‌صورت پیش‌نویس ثبت شد. شناسه: " + result.id : result.message;
   }
