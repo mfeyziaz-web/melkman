@@ -5,12 +5,13 @@
 - [x] Confirm GitHub connection and repository write access.
 - [x] Add TypeScript/Cloudflare Worker scaffold.
 - [x] Document architecture and safety boundaries.
-- [ ] Add automated tests and CI workflow.
+- [x] Add automated D1 schema tests and GitHub Actions CI workflow.
+- [ ] Execute CI and resolve any failures.
 - [ ] Verify local build/typecheck in a reproducible environment.
 
 ## Phase 1 — Data foundation
-- [ ] Define office, user, role, property, customer, interaction, task, and media-reference entities.
-- [ ] Design D1 migrations with office-level isolation.
+- [x] Define office, user, role, property, customer, interaction, task, and media-reference entities.
+- [x] Draft D1 migration with composite office-level foreign keys.
 - [ ] Add seed fixtures and schema tests.
 - [ ] Review indexes and query patterns.
 
