@@ -2,5 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "melkman-api",
   "main": "src/index.ts",
-  "compatibility_date": "2026-12-30"
+  "compatibility_date": "2026-12-30",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "melkman-db",
+      "database_id": "c323dec6-8b6e-4b59-87a5-c48065d3796a",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
