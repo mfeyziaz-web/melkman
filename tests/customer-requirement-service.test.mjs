@@ -46,8 +46,7 @@ function mockDb(member, customerExists = true, rows = []) {
       return statement;
     },
     async batch(statements) {
-      calls.push(...statements.map(statement => ({ sql: statement.sql, values: statement.values })));
-      return statements.map((statement, index) => ({ meta: { changes: customerExists ? 1 : (index === 0 ? 0 : 0) } }));
+      return statements.map((statement, index) => ({ meta: { changes: customerExists ? 1 : 0 } }));
     }
   };
 }
