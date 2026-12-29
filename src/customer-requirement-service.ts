@@ -133,7 +133,7 @@ export async function createCustomerRequirement(
   const invalid = validateCustomerRequirement(input);
   if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWrite(member)) return { ok: false, message: "برای ثبت نیازمندی در این دفتر دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWrite(member)) return { ok: false, message: "برای ثبت نیازمندی در این دفتر دسترسی فعال و مجاز ندارید." };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const statements = [
