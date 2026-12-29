@@ -55,7 +55,7 @@ export function validatePropertyInput(input: PropertyInput): string | null {
 }
 
 export function validatePropertyUpdate(input: PropertyUpdateInput): string | null {
-  if (!Object.keys(input).length) return "حداقل یک فیلد برای ویرایش وارد کنید.";
+  if (!Object.keys(input).some(key => input[key as keyof PropertyInput] !== undefined)) return "حداقل یک فیلد برای ویرایش وارد کنید.";
   if (input.propertyCode !== undefined &&
       !/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) {
     return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
@@ -159,9 +159,9 @@ export async function updateProperty(
   };
   const values: unknown[] = [];
   const assignments: string[] = [];
-  for (const key of Object.keys(input) as (keyof PropertyInput)[]) {
+  for (const key of (Object.keys(input) as (keyof PropertyInput)[]).filter(key => input[key] !== undefined)) {
     const value = input[key];
-    values.push(typeof value === "string" ? (key === "description" ? value.trim() : value.trim()) : value);
+    values.push(typeof value === "string" ? (value.trim() || (key === "neighborhood" || key === "description" ? null : "")) : value);
     assignments.push(`${columns[key]} = ?${values.length}`);
   }
   const now = new Date().toISOString();
