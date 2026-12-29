@@ -1,0 +1,87 @@
+import sqlite3
+import unittest
+from pathlib import Path
+
+
+MIGRATION = Path(__file__).parents[1] / "migrations" / "0001_init.sql"
+
+
+class SchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
+        self.db.executemany(
+            "INSERT INTO offices (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            [
+                ("office-a", "Office A", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
+                ("office-b", "Office B", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
+            ],
+        )
+        self.db.execute(
+            "INSERT INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            ("user-a", "tg-100", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
+        )
+        self.db.executemany(
+            "INSERT INTO office_memberships (office_id, user_id, role, created_at) VALUES (?, ?, ?, ?)",
+            [
+                ("office-a", "user-a", "owner", "2026-12-30T00:00:00Z"),
+            ],
+        )
+
+    def tearDown(self):
+        self.db.close()
+
+    def insert_property(self, office_id, property_id, code):
+        self.db.execute(
+            """INSERT INTO properties
+               (id, office_id, property_code, deal_type, property_type, created_at, updated_at)
+               VALUES (?, ?, ?, 'sale', 'apartment', ?, ?)""",
+            (property_id, office_id, code, "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
+        )
+
+    def test_same_property_code_is_allowed_in_different_offices(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        self.insert_property("office-b", "property-b", "A-001")
+
+    def test_duplicate_property_code_is_rejected_within_office(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert_property("office-a", "property-b", "A-001")
+
+    def test_requirement_cannot_reference_another_offices_customer(self):
+        self.db.execute(
+            """INSERT INTO customers
+               (id, office_id, customer_kind, name_ciphertext, created_at, updated_at)
+               VALUES ('customer-a', 'office-a', 'buyer', 'ciphertext', 'now', 'now')"""
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO customer_requirements
+                   (id, office_id, customer_id, deal_type, created_at, updated_at)
+                   VALUES ('req-x', 'office-b', 'customer-a', 'sale', 'now', 'now')"""
+            )
+
+    def test_invalid_deal_type_is_rejected(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO properties
+                   (id, office_id, property_code, deal_type, property_type, created_at, updated_at)
+                   VALUES ('bad', 'office-a', 'A-002', 'unknown', 'apartment', 'now', 'now')"""
+            )
+
+    def test_sensitive_child_records_restrict_parent_deletion(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        self.db.execute(
+            """INSERT INTO property_media
+               (id, office_id, property_id, telegram_file_id, created_at)
+               VALUES ('media-a', 'office-a', 'property-a', 'file-ref', 'now')"""
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "DELETE FROM properties WHERE office_id = 'office-a' AND id = 'property-a'"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
