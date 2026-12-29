@@ -1,4 +1,4 @@
-import { canReadOffice, canWriteProperty, type OfficeRole } from "./access-policy.js";
+import type { OfficeRole } from "./access-policy.js";
 
 export type DealType = "sale" | "rent" | "mortgage" | "participation" | "pre_sale";
 export type PropertyType = "apartment" | "house" | "land" | "commercial" | "office" | "industrial" | "other";
@@ -26,6 +26,14 @@ const DEAL_TYPES: DealType[] = ["sale", "rent", "mortgage", "participation", "pr
 const PROPERTY_TYPES: PropertyType[] = ["apartment", "house", "land", "commercial", "office", "industrial", "other"];
 const PROPERTY_STATUSES: PropertyStatus[] = ["draft", "active", "reserved", "sold", "rented", "archived"];
 
+function canReadOfficeMember(member: MembershipRow | null): boolean {
+  return member !== null && member.status === "active";
+}
+function canWriteOfficeProperty(member: MembershipRow | null): boolean {
+  return canReadOfficeMember(member) &&
+    (member.role === "owner" || member.role === "admin" || member.role === "agent");
+}
+
 export function validatePropertyInput(input: PropertyInput): string | null {
   if (!/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
   if (!DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
@@ -49,7 +57,7 @@ export async function createProperty(
   const invalid = validatePropertyInput(input);
   if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteProperty(member)) return { ok: false, message: "برای ثبت ملک در این دفتر دسترسی فعال و مجاز ندارید." };
+  if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای ثبت ملک در این دفتر دسترسی فعال و مجاز ندارید." };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
@@ -73,7 +81,7 @@ export async function listProperties(
   db: D1Database, officeId: string, telegramUserId: number, limit = 20
 ): Promise<{ ok: true; rows: PropertySummary[] } | { ok: false; message: string }> {
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canReadOffice(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
+  if (!canReadOfficeMember(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
   const safeLimit = Math.min(50, Math.max(1, Math.trunc(limit) || 20));
   const result = await db.prepare(`SELECT id, property_code, deal_type, property_type, status, area_sqm, neighborhood, updated_at
     FROM properties WHERE office_id = ?1 ORDER BY updated_at DESC LIMIT ?2`)
