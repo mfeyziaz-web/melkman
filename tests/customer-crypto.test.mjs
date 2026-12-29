@@ -4,7 +4,9 @@ import {
   createEncryptedCustomerFields,
   decryptCustomerField,
   encryptCustomerField,
-  createPhoneLookupHmac
+  createPhoneLookupHmac,
+  encryptCustomerFieldWithKeyring,
+  decryptCustomerFieldWithKeyring
 } from "../src/customer-crypto.ts";
 
 const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
@@ -62,4 +64,41 @@ test("normalizes phone formatting but rejects malformed phone values", async () 
 test("rejects weak or incorrectly sized keys", async () => {
   await assert.rejects(() => encryptCustomerField("x", "office-a", "name", toBase64Url(new Uint8Array(16))));
   await assert.rejects(() => createPhoneLookupHmac("+989121234567", toBase64Url(new Uint8Array(16))));
+});
+
+test("keyring writes a key-identified v2 envelope and decrypts with retained old keys", async () => {
+  const oldKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const newKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const oldRing = { activeKeyId: "key-2026-01", keys: { "key-2026-01": oldKey } };
+  const oldEnvelope = await encryptCustomerFieldWithKeyring("old record", "office-a", "name", oldRing);
+  assert.match(oldEnvelope, /^v2\.key-2026-01\./);
+
+  const rotatedRing = {
+    activeKeyId: "key-2026-02",
+    legacyKeyId: "key-2026-01",
+    keys: { "key-2026-01": oldKey, "key-2026-02": newKey }
+  };
+  assert.equal(await decryptCustomerFieldWithKeyring(oldEnvelope, "office-a", "name", rotatedRing), "old record");
+  const newEnvelope = await encryptCustomerFieldWithKeyring("new record", "office-a", "name", rotatedRing);
+  assert.match(newEnvelope, /^v2\.key-2026-02\./);
+  assert.equal(await decryptCustomerFieldWithKeyring(newEnvelope, "office-a", "name", rotatedRing), "new record");
+});
+
+test("keyring rejects unknown key IDs and malformed keyring identifiers", async () => {
+  const ring = { activeKeyId: "active", keys: { active: encryptionKey } };
+  const envelope = await encryptCustomerFieldWithKeyring("secret", "office-a", "name", ring);
+  await assert.rejects(() => decryptCustomerFieldWithKeyring(envelope.replace("v2.active.", "v2.missing."), "office-a", "name", ring));
+  await assert.rejects(() => encryptCustomerFieldWithKeyring("secret", "office-a", "name", { activeKeyId: "../bad", keys: {} }));
+});
+
+test("keyring can decrypt legacy v1 envelopes with an explicit legacy key", async () => {
+  const oldKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const currentKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const legacyEnvelope = await encryptCustomerField("legacy data", "office-a", "notes", oldKey);
+  const ring = {
+    activeKeyId: "current",
+    legacyKeyId: "legacy",
+    keys: { legacy: oldKey, current: currentKey }
+  };
+  assert.equal(await decryptCustomerFieldWithKeyring(legacyEnvelope, "office-a", "notes", ring), "legacy data");
 });
