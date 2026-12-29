@@ -158,7 +158,7 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     catch { return "ساخت دفتر انجام نشد. لطفاً بعداً دوباره تلاش کنید."; }
   }
   if (command === "/newproperty") {
-    const parts = argument.split(/\\s+/).filter(Boolean);
+    const parts = argument.split(/\s+/).filter(Boolean);
     const officeId = parts[0] ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(officeId) || parts.length < 4 || parts.length > 6) {
       return "نمونه: /newproperty شناسه‌دفتر کدملک sale apartment [متراژ] [محله]";
@@ -179,10 +179,10 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     if (!result.rows.length) return "هنوز ملکی در این دفتر ثبت نشده است.";
     return ["فهرست املاک:", ...result.rows.map((p, i) =>
       `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\nشناسه: ${p.id}`
-    )].join("\\n\\n");
+    )].join("\n\n");
   }
   if (command === "/searchproperties") {
-    const match = argument.match(/^(\\S+)(?:\\s+([\\s\\S]*))?$/);
+    const match = argument.match(/^(\S+)(?:\s+([\s\S]*))?$/);
     const officeId = match?.[1] ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(officeId)) return "نمونه: /searchproperties شناسه‌دفتر status=active;deal=sale";
     const values = parseKeyValues(match?.[2] ?? "");
@@ -201,11 +201,11 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     if (!result.ok) return result.message;
     if (!result.rows.length) return "ملکی با این فیلترها پیدا نشد.";
     return ["نتایج جست‌وجو:", ...result.rows.map((p, i) =>
-      `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\\nشناسه: ${p.id}`
-    )].join("\\n\\n");
+      `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\nشناسه: ${p.id}`
+    )].join("\n\n");
   }
   if (command === "/editproperty") {
-    const match = argument.match(/^(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]*))?$/);
+    const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
     const officeId = match?.[1] ?? "";
     const propertyId = match?.[2] ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
@@ -228,7 +228,7 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     return result.ok ? "مشخصات ملک با موفقیت ویرایش شد." : result.message;
   }
   if (command === "/setpropertystatus") {
-    const parts = argument.split(/\\s+/).filter(Boolean);
+    const parts = argument.split(/\s+/).filter(Boolean);
     const [officeId = "", propertyId = "", status] = parts;
     if (parts.length !== 3 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
       return "نمونه: /setpropertystatus شناسه‌دفتر شناسه‌ملک active";
