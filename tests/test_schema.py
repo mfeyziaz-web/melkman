@@ -62,6 +62,22 @@ class SchemaTests(unittest.TestCase):
                    VALUES ('req-x', 'office-b', 'customer-a', 'sale', 'now', 'now')"""
             )
 
+    def test_invalid_membership_role_is_rejected(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO office_memberships
+                   (office_id, user_id, role, created_at)
+                   VALUES ('office-b', 'user-a', 'superadmin', 'now')"""
+            )
+
+    def test_membership_cannot_be_referenced_across_offices(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO audit_events
+                   (id, office_id, actor_user_id, event_type, entity_type, entity_id, created_at)
+                   VALUES ('audit-x', 'office-b', 'user-a', 'test', 'test', 'x', 'now')"""
+            )
+
     def test_invalid_deal_type_is_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
