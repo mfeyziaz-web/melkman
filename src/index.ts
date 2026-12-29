@@ -1,5 +1,5 @@
 import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
-import { createProperty, listProperties, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
+import { createProperty, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
@@ -137,7 +137,10 @@ function commandHelp(): string {
     "/myoffices — نمایش دفترها و شناسهٔ آن‌ها",
     "/newproperty دفتر کد sale apartment [متراژ] [محله] — ثبت پیش‌نویس ملک",
     "/properties شناسه‌دفتر — نمایش املاک دفتر",
+    "/searchproperties دفتر status=active;deal=sale;type=apartment;area_min=70;area_max=120;neighborhood=سعادت‌آباد — جست‌وجوی فیلترشده",
+    "/editproperty دفتر ملک code=TEH-002;area=95;neighborhood=جنت‌آباد — ویرایش مشخصات ملک",
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
+    "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید."
     "/invite شناسه‌دفتر شناسه‌تلگرام نقش — دعوت عضو",
     "/accept شناسه‌دفتر — پذیرش دعوت عضویت",
     "/setrole شناسه‌دفتر شناسه‌تلگرام نقش — تغییر نقش توسط مالک",
@@ -177,6 +180,52 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     return ["فهرست املاک:", ...result.rows.map((p, i) =>
       `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\nشناسه: ${p.id}`
     )].join("\\n\\n");
+  }
+  if (command === "/searchproperties") {
+    const match = argument.match(/^(\\S+)(?:\\s+([\\s\\S]*))?$/);
+    const officeId = match?.[1] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId)) return "نمونه: /searchproperties شناسه‌دفتر status=active;deal=sale";
+    const values = parseKeyValues(match?.[2] ?? "");
+    if (!values) return "فیلترها باید به شکل key=value و با ; جدا شوند.";
+    const allowed = new Set(["status", "deal", "type", "area_min", "area_max", "neighborhood"]);
+    if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از نام فیلترها ناشناخته است.";
+    const numberOrUndefined = (value: string | undefined) => value === undefined ? undefined : Number(value);
+    const result = await searchProperties(db, officeId, telegramUserId, {
+      status: values.status as PropertyStatus | undefined,
+      dealType: values.deal as DealType | undefined,
+      propertyType: values.type as PropertyType | undefined,
+      areaMinSqm: numberOrUndefined(values.area_min),
+      areaMaxSqm: numberOrUndefined(values.area_max),
+      neighborhood: values.neighborhood
+    });
+    if (!result.ok) return result.message;
+    if (!result.rows.length) return "ملکی با این فیلترها پیدا نشد.";
+    return ["نتایج جست‌وجو:", ...result.rows.map((p, i) =>
+      `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\\nشناسه: ${p.id}`
+    )].join("\\n\\n");
+  }
+  if (command === "/editproperty") {
+    const match = argument.match(/^(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]*))?$/);
+    const officeId = match?.[1] ?? "";
+    const propertyId = match?.[2] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
+      return "نمونه: /editproperty شناسه‌دفتر شناسه‌ملک area=95;neighborhood=جنت‌آباد";
+    }
+    const values = parseKeyValues(match?.[3] ?? "");
+    if (!values || !Object.keys(values).length) return "حداقل یک فیلد را با قالب key=value وارد کنید.";
+    const allowed = new Set(["code", "deal", "type", "area", "neighborhood", "description"]);
+    if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از نام فیلدهای ویرایش ناشناخته است.";
+    const area = values.area === undefined ? undefined : values.area === "" ? null : Number(values.area);
+    if (area !== undefined && area !== null && !Number.isFinite(area)) return "متراژ باید عدد معتبر باشد.";
+    const result = await updateProperty(db, officeId, telegramUserId, propertyId, {
+      propertyCode: values.code,
+      dealType: values.deal as DealType | undefined,
+      propertyType: values.type as PropertyType | undefined,
+      areaSqm: area,
+      neighborhood: values.neighborhood,
+      description: values.description
+    });
+    return result.ok ? "مشخصات ملک با موفقیت ویرایش شد." : result.message;
   }
   if (command === "/setpropertystatus") {
     const parts = argument.split(/\\s+/).filter(Boolean);
