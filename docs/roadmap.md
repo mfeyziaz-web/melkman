@@ -22,8 +22,9 @@
 - [ ] Search and filters.
 - [ ] Audit trail.
 
-## Phase 3 — Telegram workflows\n\nCurrent implementation: webhook endpoint validates Telegram's secret-token header and supports starter /start and /help replies. Bot token and webhook secret must be configured as Worker secrets before live use; no deployment or secret setup has been performed.
+## Phase 3 — Telegram workflows
 - [x] Implement Telegram webhook secret verification and safe request validation.
+- [x] Add request-size limits, method checks, and an outbound Telegram timeout.
 - [ ] Role-aware menus and commands (starter /start and /help commands implemented; role checks pending).
 - [ ] Property/customer registration flows.
 - [ ] Notifications and follow-up reminders.
