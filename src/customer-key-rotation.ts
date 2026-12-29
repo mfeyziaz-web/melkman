@@ -3,7 +3,7 @@ import {
   decryptCustomerFieldWithKeyring,
   encryptCustomerFieldWithKeyring,
   type CustomerEncryptionKeyring
-} from "./customer-crypto.js";
+} from "./customer-crypto.ts";
 
 interface RotationRow {
   id: string;
