@@ -33,7 +33,7 @@ test("authenticated context prevents cross-office and cross-field decryption", a
 test("rejects tampering, wrong keys, and malformed envelopes", async () => {
   const encrypted = await encryptCustomerField("secret", "office-a", "name", encryptionKey);
   const parts = encrypted.split(".");
-  parts[2] = parts[2]!.slice(0, -1) + (parts[2]!.endsWith("A") ? "B" : "A");
+  parts[2] = (parts[2] ?? "").slice(0, -1) + ((parts[2] ?? "").endsWith("A") ? "B" : "A");
   await assert.rejects(() => decryptCustomerField(parts.join("."), "office-a", "name", encryptionKey));
   const otherKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   await assert.rejects(() => decryptCustomerField(encrypted, "office-a", "name", otherKey));
@@ -48,7 +48,8 @@ test("encrypts customer fields and creates a keyed phone lookup digest", async (
   assert.match(fields.phoneCiphertext ?? "", /^v1\./);
   assert.match(fields.notesCiphertext ?? "", /^v1\./);
   assert.match(fields.phoneLookupHmac ?? "", /^[a-f0-9]{64}$/);
-  assert.equal(await decryptCustomerField(fields.phoneCiphertext!, "office-a", "phone", encryptionKey), "+989121234567");
+  assert.ok(fields.phoneCiphertext);
+  assert.equal(await decryptCustomerField(fields.phoneCiphertext, "office-a", "phone", encryptionKey), "+989121234567");
 });
 
 test("normalizes phone formatting but rejects malformed phone values", async () => {
