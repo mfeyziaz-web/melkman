@@ -35,7 +35,9 @@ test("authenticated context prevents cross-office and cross-field decryption", a
 test("rejects tampering, wrong keys, and malformed envelopes", async () => {
   const encrypted = await encryptCustomerField("secret", "office-a", "name", encryptionKey);
   const parts = encrypted.split(".");
-  parts[2] = (parts[2] ?? "").slice(0, -1) + ((parts[2] ?? "").endsWith("A") ? "B" : "A");
+  const tampered = Buffer.from(parts[2] ?? "", "base64url");
+  tampered[Math.floor(tampered.length / 2)] ^= 1;
+  parts[2] = tampered.toString("base64url");
   await assert.rejects(() => decryptCustomerField(parts.join("."), "office-a", "name", encryptionKey));
   const otherKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   await assert.rejects(() => decryptCustomerField(encrypted, "office-a", "name", otherKey));
