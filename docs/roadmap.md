@@ -12,14 +12,14 @@
 - [x] Dedicated MELKMAN D1 database created in EU jurisdiction.
 - [x] Initial migration applied to the dedicated database and table/index inventory verified.
 - [x] Database constraint for a single owner per office added and covered by schema tests.
-- [ ] Review indexes and query patterns under representative workload.
+- [ ] Review indexes and query patterns under representative workload.\n- [x] Add property service validation and automated tests.
 
 ## Phase 2 — Office onboarding and access
 - [x] Add Telegram commands for office creation and listing memberships.
 - [x] New office creator receives owner membership.
 - [x] Invitation and member role-management commands.
 - [x] Audit events for office creation, invitations, acceptance, and role changes.
-- [ ] Add explicit authorization checks to every future office data operation.
+- [x] Add explicit authorization checks to property create/list/status operations, with office-scoped queries.
 - [ ] Add invitation expiry and revocation.
 - [x] Add unit tests for role policy decisions (read, property write, invitation, role change).
 
@@ -29,7 +29,7 @@
 - [x] Webhook secret verification, body limit, and outbound timeout.
 - [x] Dedicated D1 binding added to Worker configuration.
 - [ ] Configure Telegram secrets securely and deploy the Worker.
-- [ ] Add role-aware menus and property/customer workflows.
+- [x] Add initial role-aware property workflows (create draft, list, status update).\n- [ ] Add customer workflows and richer property editing/search.
 - [ ] Add private media archive using Telegram file IDs.
 
 ## Phase 4 — Matching and listings
