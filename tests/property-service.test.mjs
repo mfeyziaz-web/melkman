@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validatePropertyInput } from "../src/property-service.ts";
+import { buildPropertySearchStatement, searchProperties, validatePropertyInput, validatePropertyUpdate } from "../src/property-service.ts";
 
 const valid = {
   propertyCode: "TEH-001",
@@ -28,4 +28,63 @@ test("rejects non-positive or unreasonable area", () => {
 });
 test("allows omitted optional fields", () => {
   assert.equal(validatePropertyInput({ propertyCode: "A1", dealType: "rent", propertyType: "house" }), null);
+});
+
+
+test("validates partial property edits and rejects empty edits", () => {
+  assert.equal(validatePropertyUpdate({ areaSqm: 95, neighborhood: "جنت‌آباد" }), null);
+  assert.notEqual(validatePropertyUpdate({ propertyCode: "BAD CODE" }), null);
+  assert.notEqual(validatePropertyUpdate({}), null);
+});
+
+test("builds parameterized property filters scoped to one office", () => {
+  const query = buildPropertySearchStatement("office-a", {
+    status: "active",
+    dealType: "sale",
+    propertyType: "apartment",
+    neighborhood: "سعادت‌آباد",
+    areaMinSqm: 70,
+    areaMaxSqm: 120,
+    limit: 15
+  });
+  assert.match(query.sql, /WHERE office_id = \\?1/);
+  assert.match(query.sql, /status = \\?4/);
+  assert.match(query.sql, /instr\\(lower\\(coalesce\\(neighborhood/);
+  assert.deepEqual(query.values, ["office-a", "sale", "apartment", "active", "سعادت‌آباد", 70, 120, 15]);
+});
+
+function mockDb(member, rows = []) {
+  const calls = [];
+  return {
+    calls,
+    prepare(sql) {
+      const statement = {
+        bind(...values) { calls.push({ sql, values }); return statement; },
+        async first() { return member; },
+        async all() { return { results: rows }; }
+      };
+      return statement;
+    }
+  };
+}
+
+test("searches only inside the requested office and requires active membership", async () => {
+  const db = mockDb({ user_id: "user-1", role: "agent", status: "active" }, []);
+  const result = await searchProperties(db, "office-a", 123, { status: "active" });
+  assert.equal(result.ok, true);
+  assert.equal(db.calls.length, 2);
+  assert.match(db.calls[1].sql, /WHERE office_id = \\?1/);
+  assert.equal(db.calls[1].values[0], "office-a");
+
+  const deniedDb = mockDb({ user_id: "user-2", role: "agent", status: "suspended" });
+  const denied = await searchProperties(deniedDb, "office-b", 456);
+  assert.equal(denied.ok, false);
+  assert.equal(deniedDb.calls.length, 1);
+});
+
+test("rejects contradictory area filters", async () => {
+  const db = mockDb({ user_id: "user-1", role: "owner", status: "active" });
+  const result = await searchProperties(db, "office-a", 123, { areaMinSqm: 120, areaMaxSqm: 70 });
+  assert.equal(result.ok, false);
+  assert.equal(db.calls.length, 0);
 });
