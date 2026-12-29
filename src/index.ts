@@ -1,33 +1,13 @@
-interface HealthResponse {
-  service: "MELKMAN";
-  status: "ok";
-  version: string;
-}
-
-interface Env {
-  TELEGRAM_BOT_TOKEN?: string;
-  TELEGRAM_WEBHOOK_SECRET?: string;
-  DB?: D1Database;
-}
-
-interface TelegramUpdate {
-  message?: {
-    text?: string;
-    from?: { id?: number };
-    chat?: { id?: number };
-  };
-}
-
+interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
+interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
+interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
+type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
+interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
 const TELEGRAM_TIMEOUT_MS = 8_000;
-const jsonHeaders = {
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store"
-};
-
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: jsonHeaders });
-}
+const ROLES: Role[] = ["owner", "admin", "agent", "finance", "read_only"];
+const jsonHeaders = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+function json(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: jsonHeaders }); }
 
 function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof value !== "object" || value === null) return false;
@@ -41,158 +21,193 @@ function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   }
   return true;
 }
-
 function parseCommand(text: string): { command: string; argument: string } {
   const [head = "", ...rest] = text.trim().split(/\s+/);
   return { command: head.split("@", 1)[0].toLowerCase(), argument: rest.join(" ").trim() };
 }
-
 async function sendTelegramMessage(token: string, chatId: number, text: string): Promise<boolean> {
   const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }),
-    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
   });
   return response.ok;
 }
-
-async function createOffice(db: D1Database, telegramUserId: number, officeName: string): Promise<string> {
-  const existing = await db.prepare(
-    "SELECT id FROM users WHERE telegram_user_id = ?1"
-  ).bind(String(telegramUserId)).first<{ id: string }>();
-
-  const userId = existing?.id ?? `tg_${telegramUserId}`;
+async function getUserId(db: D1Database, telegramUserId: number): Promise<string | null> {
+  const user = await db.prepare("SELECT id FROM users WHERE telegram_user_id = ?1")
+    .bind(String(telegramUserId)).first<{ id: string }>();
+  return user?.id ?? null;
+}
+async function getMembership(db: D1Database, officeId: string, telegramUserId: number): Promise<Membership | null> {
+  return db.prepare(`SELECT m.user_id, m.role, m.status
+    FROM users u JOIN office_memberships m ON m.user_id = u.id
+    WHERE u.telegram_user_id = ?1 AND m.office_id = ?2 LIMIT 1`)
+    .bind(String(telegramUserId), officeId).first<Membership>();
+}
+async function recordAudit(db: D1Database, officeId: string, actorUserId: string, eventType: string, entityType: string, entityId: string): Promise<void> {
+  await db.prepare(`INSERT INTO audit_events
+    (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, '{}', ?7)`)
+    .bind(crypto.randomUUID(), officeId, actorUserId, eventType, entityType, entityId, new Date().toISOString()).run();
+}
+async function createOffice(db: D1Database, telegramUserId: number, officeName: string): Promise<void> {
+  const existingId = await getUserId(db, telegramUserId);
+  const userId = existingId ?? `tg_${telegramUserId}`;
   const officeId = crypto.randomUUID();
   const now = new Date().toISOString();
-
   await db.batch([
-    db.prepare(
-      "INSERT OR IGNORE INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)"
-    ).bind(userId, String(telegramUserId), now),
-    db.prepare(
-      "INSERT INTO offices (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)"
-    ).bind(officeId, officeName, now),
-    db.prepare(
-      "INSERT INTO office_memberships (office_id, user_id, role, status, created_at) VALUES (?1, ?2, 'owner', 'active', ?3)"
-    ).bind(officeId, userId, now)
+    db.prepare("INSERT OR IGNORE INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)")
+      .bind(userId, String(telegramUserId), now),
+    db.prepare("INSERT INTO offices (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)")
+      .bind(officeId, officeName, now),
+    db.prepare("INSERT INTO office_memberships (office_id, user_id, role, status, created_at) VALUES (?1, ?2, 'owner', 'active', ?3)")
+      .bind(officeId, userId, now),
+    db.prepare(`INSERT INTO audit_events (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+      VALUES (?1, ?2, ?3, 'office.created', 'office', ?2, '{}', ?4)`)
+      .bind(crypto.randomUUID(), officeId, userId, now)
   ]);
-
-  return officeId;
 }
-
 async function listOffices(db: D1Database, telegramUserId: number): Promise<string> {
-  const rows = await db.prepare(
-    `SELECT o.name, m.role, m.status
-     FROM users u
-     JOIN office_memberships m ON m.user_id = u.id
-     JOIN offices o ON o.id = m.office_id
-     WHERE u.telegram_user_id = ?1
-     ORDER BY o.created_at DESC`
-  ).bind(String(telegramUserId)).all<{ name: string; role: string; status: string }>();
-
+  const rows = await db.prepare(`SELECT o.id, o.name, m.role, m.status
+    FROM users u JOIN office_memberships m ON m.user_id = u.id
+    JOIN offices o ON o.id = m.office_id WHERE u.telegram_user_id = ?1
+    ORDER BY o.created_at DESC`).bind(String(telegramUserId))
+    .all<{ id: string; name: string; role: string; status: string }>();
   if (!rows.results.length) return "هنوز عضو هیچ دفتری نیستید. برای ساخت دفتر از /newoffice نام دفتر استفاده کنید.";
   return ["دفترهای شما:", ...rows.results.map((row, i) =>
-    `${i + 1}. ${row.name} — نقش: ${row.role} — وضعیت: ${row.status}`
-  )].join("\n");
+    `${i + 1}. ${row.name}\nشناسه: ${row.id}\nنقش: ${row.role} — وضعیت: ${row.status}`
+  )].join("\n\n");
 }
-
+async function inviteMember(db: D1Database, actorId: number, officeId: string, targetId: number, role: Role): Promise<string> {
+  const actor = await getMembership(db, officeId, actorId);
+  if (!actor || actor.status !== "active" || !["owner", "admin"].includes(actor.role)) return "اجازهٔ دعوت عضو به این دفتر را ندارید.";
+  if (role === "owner" || (actor.role === "admin" && !["agent", "read_only"].includes(role))) {
+    return "نقش درخواستی برای سطح دسترسی شما مجاز نیست.";
+  }
+  if (actorId === targetId) return "نمی‌توانید خودتان را دعوت کنید.";
+  const now = new Date().toISOString();
+  const targetUserId = `tg_${targetId}`;
+  try {
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)")
+        .bind(targetUserId, String(targetId), now),
+      db.prepare("INSERT INTO office_memberships (office_id, user_id, role, status, created_at) VALUES (?1, ?2, ?3, 'invited', ?4)")
+        .bind(officeId, targetUserId, role, now),
+      db.prepare(`INSERT INTO audit_events (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        VALUES (?1, ?2, ?3, 'member.invited', 'membership', ?4, ?5, ?6)`)
+        .bind(crypto.randomUUID(), officeId, actor.user_id, targetUserId, JSON.stringify({ role }), now)
+    ]);
+    return "دعوت ثبت شد. کاربر باید ربات را باز کند و دستور زیر را بفرستد:\n/accept " + officeId;
+  } catch {
+    return "دعوت انجام نشد؛ ممکن است این کاربر از قبل عضو یا دعوت‌شدهٔ این دفتر باشد.";
+  }
+}
+async function acceptInvite(db: D1Database, telegramUserId: number, officeId: string): Promise<string> {
+  const member = await getMembership(db, officeId, telegramUserId);
+  if (!member || member.status !== "invited") return "دعوت فعال و قابل‌قبولی برای این حساب پیدا نشد.";
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare("UPDATE office_memberships SET status = 'active' WHERE office_id = ?1 AND user_id = ?2 AND status = 'invited'")
+      .bind(officeId, member.user_id),
+    db.prepare(`INSERT INTO audit_events (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+      SELECT ?1, ?2, ?3, 'member.accepted', 'membership', ?3, '{}', ?4
+      WHERE EXISTS (SELECT 1 FROM office_memberships WHERE office_id = ?2 AND user_id = ?3 AND status = 'active')`)
+      .bind(crypto.randomUUID(), officeId, member.user_id, now)
+  ]);
+  return "عضویت شما در دفتر فعال شد.";
+}
+async function changeRole(db: D1Database, actorId: number, officeId: string, targetId: number, role: Role): Promise<string> {
+  if (role === "owner") return "انتقال نقش مالک از این دستور پشتیبانی نمی‌شود.";
+  const actor = await getMembership(db, officeId, actorId);
+  if (!actor || actor.status !== "active" || actor.role !== "owner") return "فقط مالک فعال دفتر می‌تواند نقش اعضا را تغییر دهد.";
+  const target = await getMembership(db, officeId, targetId);
+  if (!target || target.status !== "active" || target.role === "owner") return "عضو هدف پیدا نشد یا تغییر نقش او مجاز نیست.";
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare("UPDATE office_memberships SET role = ?1 WHERE office_id = ?2 AND user_id = ?3 AND status = 'active' AND role <> 'owner'")
+      .bind(role, officeId, target.user_id),
+    db.prepare(`INSERT INTO audit_events (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+      VALUES (?1, ?2, ?3, 'member.role_changed', 'membership', ?4, ?5, ?6)`)
+      .bind(crypto.randomUUID(), officeId, actor.user_id, target.user_id, JSON.stringify({ role }), now)
+  ]);
+  return "نقش عضو به «" + role + "» تغییر کرد.";
+}
 function commandHelp(): string {
   return [
-    "راهنمای ملک‌من",
-    "/start — شروع کار",
-    "/help — راهنما",
+    "راهنمای ملک‌من", "/start — شروع کار", "/help — راهنما",
     "/newoffice نام دفتر — ساخت دفتر و ثبت شما به‌عنوان مالک",
-    "/myoffices — نمایش دفترهایی که عضو آن‌ها هستید",
-    "",
-    "در این نسخه، ساخت دفتر نیازمند اتصال پایگاه دادهٔ اختصاصی MELKMAN است."
+    "/myoffices — نمایش دفترها و شناسهٔ آن‌ها",
+    "/invite شناسه‌دفتر شناسه‌تلگرام نقش — دعوت عضو",
+    "/accept شناسه‌دفتر — پذیرش دعوت عضویت",
+    "/setrole شناسه‌دفتر شناسه‌تلگرام نقش — تغییر نقش توسط مالک",
+    "نقش‌ها: owner, admin, agent, finance, read_only"
   ].join("\n");
 }
-
-async function handleCommand(
-  text: string,
-  telegramUserId: number,
-  env: Env
-): Promise<string> {
+async function handleCommand(text: string, telegramUserId: number, env: Env): Promise<string> {
   const { command, argument } = parseCommand(text);
-
   if (command === "/start" || command === "/help") return commandHelp();
-
+  if (!env.DB) return "پایگاه دادهٔ اختصاصی MELKMAN در دسترس نیست.";
+  const db = env.DB;
   if (command === "/newoffice") {
-    if (!argument || argument.length > 120) {
-      return "نام دفتر را پس از دستور وارد کنید. نمونه: /newoffice املاک نمونه";
-    }
-    if (!env.DB) return "ثبت دفتر هنوز فعال نشده است؛ اتصال D1 اختصاصی MELKMAN باید ابتدا بررسی و تنظیم شود.";
-    try {
-      await createOffice(env.DB, telegramUserId, argument);
-      return `دفتر «${argument}» ایجاد شد و نقش مالک برای شما ثبت شد.\nبرای مشاهده: /myoffices`;
-    } catch {
-      return "ساخت دفتر انجام نشد. لطفاً بعداً دوباره تلاش کنید یا با مدیر سامانه تماس بگیرید.";
-    }
+    if (!argument || argument.length > 120) return "نام دفتر را پس از دستور وارد کنید. نمونه: /newoffice املاک نمونه";
+    try { await createOffice(db, telegramUserId, argument); return "دفتر ایجاد شد و نقش مالک برای شما ثبت شد. برای مشاهده: /myoffices"; }
+    catch { return "ساخت دفتر انجام نشد. لطفاً بعداً دوباره تلاش کنید."; }
   }
-
   if (command === "/myoffices") {
-    if (!env.DB) return "فهرست دفترها هنوز فعال نشده است؛ اتصال D1 اختصاصی MELKMAN لازم است.";
-    try {
-      return await listOffices(env.DB, telegramUserId);
-    } catch {
-      return "دریافت فهرست دفترها موقتاً ممکن نیست.";
-    }
+    try { return await listOffices(db, telegramUserId); }
+    catch { return "دریافت فهرست دفترها موقتاً ممکن نیست."; }
   }
-
+  if (command === "/invite" || command === "/accept" || command === "/setrole") {
+    const parts = argument.split(/\s+/).filter(Boolean);
+    const officeId = parts[0] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId)) return "شناسهٔ دفتر معتبر نیست. ابتدا /myoffices را اجرا کنید.";
+    if (command === "/accept") return acceptInvite(db, telegramUserId, officeId);
+    if (command === "/invite") {
+      const targetId = Number(parts[1]);
+      const role = parts[2] as Role;
+      if (!Number.isSafeInteger(targetId) || targetId <= 0 || !ROLES.includes(role) || parts.length !== 3) return "نمونه: /invite شناسه‌دفتر شناسه‌تلگرام agent";
+      return inviteMember(db, telegramUserId, officeId, targetId, role);
+    }
+    const targetId = Number(parts[1]);
+    const role = parts[2] as Role;
+    if (!Number.isSafeInteger(targetId) || targetId <= 0 || !ROLES.includes(role) || parts.length !== 3) return "نمونه: /setrole شناسه‌دفتر شناسه‌تلگرام finance";
+    return changeRole(db, telegramUserId, officeId, targetId, role);
+  }
   return "دستور شناخته نشد. برای مشاهده راهنما /help را بفرستید.";
 }
-
 async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const configuredSecret = env.TELEGRAM_WEBHOOK_SECRET;
   const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token");
-  if (!configuredSecret || !suppliedSecret || suppliedSecret !== configuredSecret) {
-    return json({ error: "Unauthorized" }, 401);
-  }
+  if (!configuredSecret || !suppliedSecret || suppliedSecret !== configuredSecret) return json({ error: "Unauthorized" }, 401);
   if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "Telegram bot is not configured" }, 503);
-
   const contentLength = request.headers.get("content-length");
   if (contentLength !== null) {
     const declaredLength = Number(contentLength);
     if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) return json({ error: "Invalid content length" }, 400);
     if (declaredLength > MAX_WEBHOOK_BODY_BYTES) return json({ error: "Payload too large" }, 413);
   }
-
   let rawBody: string;
-  try { rawBody = await request.text(); }
-  catch { return json({ error: "Unable to read request body" }, 400); }
+  try { rawBody = await request.text(); } catch { return json({ error: "Unable to read request body" }, 400); }
   if (new TextEncoder().encode(rawBody).byteLength > MAX_WEBHOOK_BODY_BYTES) return json({ error: "Payload too large" }, 413);
-
   let update: unknown;
-  try { update = JSON.parse(rawBody); }
-  catch { return json({ error: "Invalid JSON" }, 400); }
+  try { update = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!isTelegramUpdate(update)) return json({ error: "Invalid Telegram update" }, 400);
-
   const message = update.message;
   const chatId = message?.chat?.id;
   const telegramUserId = message?.from?.id;
   const text = message?.text;
-  if (typeof chatId !== "number" || typeof telegramUserId !== "number" || typeof text !== "string") {
-    return json({ ok: true, ignored: true });
-  }
-
+  if (typeof chatId !== "number" || typeof telegramUserId !== "number" || typeof text !== "string") return json({ ok: true, ignored: true });
   try {
     const reply = await handleCommand(text, telegramUserId, env);
     const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, reply);
     if (!sent) return json({ error: "Telegram delivery failed" }, 502);
-  } catch {
-    return json({ error: "Telegram delivery unavailable" }, 502);
-  }
+  } catch { return json({ error: "Telegram delivery unavailable" }, 502); }
   return json({ ok: true });
 }
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/") {
-      return json({ service: "MELKMAN", description: "Telegram-first real estate operations platform", status: "initial" });
-    }
+    if (request.method === "GET" && url.pathname === "/") return json({ service: "MELKMAN", description: "Telegram-first real estate operations platform", status: "initial" });
     if (request.method === "GET" && url.pathname === "/health") {
       const body: HealthResponse = { service: "MELKMAN", status: "ok", version: "0.1.0" };
       return json(body);
