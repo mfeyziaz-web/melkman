@@ -1,4 +1,4 @@
-import { canChangeMemberRole, canInviteRole } from "./access-policy.js";
+import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
@@ -80,7 +80,7 @@ async function listOffices(db: D1Database, telegramUserId: number): Promise<stri
 }
 async function inviteMember(db: D1Database, actorId: number, officeId: string, targetId: number, role: Role): Promise<string> {
   const actor = await getMembership(db, officeId, actorId);
-  if (!actor || actor.status !== "active" || !["owner", "admin"].includes(actor.role)) return "اجازهٔ دعوت عضو به این دفتر را ندارید.";
+  if (!isActiveMembership(actor) || (actor.role !== "owner" && actor.role !== "admin")) return "اجازهٔ دعوت عضو به این دفتر را ندارید.";
   if (!canInviteRole(actor, role)) return "نقش درخواستی برای سطح دسترسی شما مجاز نیست.";
   if (actorId === targetId) return "نمی‌توانید خودتان را دعوت کنید.";
   const now = new Date().toISOString();
