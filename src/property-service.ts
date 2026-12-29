@@ -30,7 +30,7 @@ function canReadOfficeMember(member: MembershipRow | null): boolean {
   return member !== null && member.status === "active";
 }
 function canWriteOfficeProperty(member: MembershipRow | null): boolean {
-  return canReadOfficeMember(member) &&
+  return member !== null && member.status === "active" &&
     (member.role === "owner" || member.role === "admin" || member.role === "agent");
 }
 
