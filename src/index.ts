@@ -27,6 +27,18 @@ function parseCommand(text: string): { command: string; argument: string } {
   const [head = "", ...rest] = text.trim().split(/\s+/);
   return { command: head.split("@", 1)[0].toLowerCase(), argument: rest.join(" ").trim() };
 }
+function parseKeyValues(raw: string): Record<string, string> | null {
+  if (!raw.trim()) return {};
+  const output: Record<string, string> = {};
+  for (const entry of raw.split(";")) {
+    const separator = entry.indexOf("=");
+    if (separator <= 0) return null;
+    const key = entry.slice(0, separator).trim().toLowerCase();
+    if (!/^[a-z_]+$/.test(key) || Object.hasOwn(output, key)) return null;
+    output[key] = entry.slice(separator + 1).trim();
+  }
+  return output;
+}
 async function sendTelegramMessage(token: string, chatId: number, text: string): Promise<boolean> {
   const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST", headers: { "content-type": "application/json" },
