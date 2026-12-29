@@ -4,17 +4,23 @@ export interface MembershipAccess {
   status: "invited" | "active" | "suspended";
 }
 
+export function isActiveMembership(
+  member: MembershipAccess | null | undefined
+): member is MembershipAccess {
+  return member !== null && member !== undefined && member.status === "active";
+}
+
 export function canReadOffice(member: MembershipAccess | null | undefined): boolean {
-  return member?.status === "active";
+  return isActiveMembership(member);
 }
 
 export function canWriteProperty(member: MembershipAccess | null | undefined): boolean {
-  return canReadOffice(member) &&
+  return isActiveMembership(member) &&
     (member.role === "owner" || member.role === "admin" || member.role === "agent");
 }
 
 export function canInviteRole(actor: MembershipAccess | null | undefined, targetRole: OfficeRole): boolean {
-  if (!canReadOffice(actor) || targetRole === "owner") return false;
+  if (!isActiveMembership(actor) || targetRole === "owner") return false;
   if (actor.role === "owner") return true;
   return actor.role === "admin" && (targetRole === "agent" || targetRole === "read_only");
 }
@@ -24,6 +30,6 @@ export function canChangeMemberRole(
   target: MembershipAccess | null | undefined,
   nextRole: OfficeRole
 ): boolean {
-  return canReadOffice(actor) && actor.role === "owner" &&
-    canReadOffice(target) && target.role !== "owner" && nextRole !== "owner";
+  return isActiveMembership(actor) && actor.role === "owner" &&
+    isActiveMembership(target) && target.role !== "owner" && nextRole !== "owner";
 }
