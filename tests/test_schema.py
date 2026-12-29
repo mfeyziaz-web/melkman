@@ -3,14 +3,15 @@ import unittest
 from pathlib import Path
 
 
-MIGRATION = Path(__file__).parents[1] / "migrations" / "0001_init.sql"
+MIGRATIONS = sorted((Path(__file__).parents[1] / "migrations").glob("*.sql"))
 
 
 class SchemaTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
+        for migration in MIGRATIONS:
+            self.db.executescript(migration.read_text(encoding="utf-8"))
         self.db.executemany(
             "INSERT INTO offices (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
             [
@@ -18,15 +19,16 @@ class SchemaTests(unittest.TestCase):
                 ("office-b", "Office B", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
             ],
         )
-        self.db.execute(
-            "INSERT INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
-            ("user-a", "tg-100", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
-        )
         self.db.executemany(
-            "INSERT INTO office_memberships (office_id, user_id, role, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
             [
-                ("office-a", "user-a", "owner", "2026-12-30T00:00:00Z"),
+                ("user-a", "tg-100", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
+                ("user-b", "tg-200", "2026-12-30T00:00:00Z", "2026-12-30T00:00:00Z"),
             ],
+        )
+        self.db.execute(
+            "INSERT INTO office_memberships (office_id, user_id, role, created_at) VALUES (?, ?, ?, ?)",
+            ("office-a", "user-a", "owner", "2026-12-30T00:00:00Z"),
         )
 
     def tearDown(self):
@@ -77,6 +79,21 @@ class SchemaTests(unittest.TestCase):
                    (id, office_id, actor_user_id, event_type, entity_type, entity_id, created_at)
                    VALUES ('audit-x', 'office-b', 'user-a', 'test', 'test', 'x', 'now')"""
             )
+
+    def test_only_one_owner_is_allowed_per_office(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO office_memberships
+                   (office_id, user_id, role, created_at)
+                   VALUES ('office-a', 'user-b', 'owner', 'now')"""
+            )
+
+    def test_different_offices_can_have_different_owners(self):
+        self.db.execute(
+            """INSERT INTO office_memberships
+               (office_id, user_id, role, created_at)
+               VALUES ('office-b', 'user-b', 'owner', 'now')"""
+        )
 
     def test_invalid_deal_type_is_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):
