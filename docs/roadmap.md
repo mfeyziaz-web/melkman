@@ -4,7 +4,7 @@
 - [x] Independent repository, Worker scaffold, architecture and CI.
 - [x] D1 initial schema and automated SQLite schema tests.
 - [x] Secure Telegram webhook validation and request limits.
-- [x] CI runs 16–29 passed.
+- [x] CI baseline and automated regression workflow.
 
 ## Phase 1 — Data foundation
 - [x] Office, user, membership, property, customer, interaction, task, and media-reference schema.
@@ -12,7 +12,8 @@
 - [x] Dedicated MELKMAN D1 database created in EU jurisdiction.
 - [x] Initial migration applied to the dedicated database and table/index inventory verified.
 - [x] Database constraint for a single owner per office added and covered by schema tests.
-- [ ] Review indexes and query patterns under representative workload.\n- [x] Add property service validation and automated tests.
+- [ ] Review indexes and query patterns under representative workload.
+- [x] Add property service validation and automated tests.
 
 ## Phase 2 — Office onboarding and access
 - [x] Add Telegram commands for office creation and listing memberships.
@@ -23,19 +24,27 @@
 - [ ] Add invitation expiry and revocation.
 - [x] Add unit tests for role policy decisions (read, property write, invitation, role change).
 
-## Phase 3 — Telegram workflows
+## Phase 3 — Telegram workflows and customer data
 - [x] /start and /help.
 - [x] /newoffice and /myoffices handlers.
 - [x] Webhook secret verification, body limit, and outbound timeout.
 - [x] Dedicated D1 binding added to Worker configuration.
 - [ ] Configure Telegram secrets securely and deploy the Worker.
-- [x] Add initial role-aware property workflows (create draft, list, status update).\n- [x] Add tenant-scoped customer service foundations with encrypted-field-only input and access tests.\n- [x] Implement AES-256-GCM field encryption and separate HMAC-SHA-256 phone lookup digest with automated tests.
+- [x] Add initial role-aware property workflows (create draft, list, status update).
+- [x] Add richer property editing/search.
+- [x] Add tenant-scoped customer service foundations with encrypted-field-only input and access tests.
+- [x] Implement AES-256-GCM field encryption and separate HMAC-SHA-256 phone lookup digest with automated tests.
 - [x] Add key-identified encryption envelopes and old-key selection support.
-- [ ] Implement controlled key-rotation/migration jobs, verification, and rollback before production customer records.
-- [ ] Configure dedicated Worker secrets and complete security review before real customer onboarding.\n- [ ] Add Telegram customer workflows after the encryption release gate passes.\n- [x] Add richer property editing/search.
+- [x] Add bounded customer encryption batch rotation with office scoping, optimistic concurrency guards, and owner/admin authorization.
+- [ ] Add rotation progress state, post-migration verification, and tested rollback/recovery procedure.
+- [ ] Add Worker-secret keyring parser and configure dedicated secrets securely.
+- [ ] Add role-checked customer detail/decryption path; never expose PII in list/search outputs or logs.
+- [ ] Complete consent, retention, export, correction, and deletion procedures.
+- [ ] Add Telegram customer workflows only after all customer-data release gates pass.
 - [ ] Add private media archive using Telegram file IDs.
 
 ## Phase 4 — Matching and listings
+- [ ] Customer requirement capture and validation.
 - [ ] Explainable property/customer matching.
 - [ ] Draft listing text and media selection.
 - [ ] Authorized Divar/Kenar integration assessment.
@@ -46,3 +55,4 @@
 - No changes to unrelated projects or repositories.
 - Secrets never enter source control.
 - All tenant-sensitive operations require tests.
+- No production customer data or deployment until encryption, access, recovery, and consent gates pass.
