@@ -11,6 +11,16 @@ export interface PropertyInput {
   neighborhood?: string | null;
   description?: string | null;
 }
+export type PropertyUpdateInput = Partial<PropertyInput>;
+export interface PropertyFilters {
+  dealType?: DealType;
+  propertyType?: PropertyType;
+  status?: PropertyStatus;
+  neighborhood?: string;
+  areaMinSqm?: number;
+  areaMaxSqm?: number;
+  limit?: number;
+}
 export interface PropertySummary {
   id: string;
   property_code: string;
@@ -35,10 +45,25 @@ function canWriteOfficeProperty(member: MembershipRow | null): boolean {
 }
 
 export function validatePropertyInput(input: PropertyInput): string | null {
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
+  if (!/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
   if (!DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
   if (!PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
   if (input.areaSqm !== undefined && input.areaSqm !== null && (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
+  if (input.neighborhood !== undefined && input.neighborhood !== null && input.neighborhood.trim().length > 100) return "نام محله حداکثر ۱۰۰ نویسه است.";
+  if (input.description !== undefined && input.description !== null && input.description.length > 3000) return "توضیحات حداکثر ۳۰۰۰ نویسه است.";
+  return null;
+}
+
+export function validatePropertyUpdate(input: PropertyUpdateInput): string | null {
+  if (!Object.keys(input).length) return "حداقل یک فیلد برای ویرایش وارد کنید.";
+  if (input.propertyCode !== undefined &&
+      !/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) {
+    return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
+  }
+  if (input.dealType !== undefined && !DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
+  if (input.propertyType !== undefined && !PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
+  if (input.areaSqm !== undefined && input.areaSqm !== null &&
+      (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
   if (input.neighborhood !== undefined && input.neighborhood !== null && input.neighborhood.trim().length > 100) return "نام محله حداکثر ۱۰۰ نویسه است.";
   if (input.description !== undefined && input.description !== null && input.description.length > 3000) return "توضیحات حداکثر ۳۰۰۰ نویسه است.";
   return null;
@@ -77,16 +102,79 @@ export async function createProperty(
   }
 }
 
+export function buildPropertySearchStatement(officeId: string, filters: PropertyFilters = {}): { sql: string; values: unknown[] } {
+  const clauses = ["office_id = ?1"];
+  const values: unknown[] = [officeId];
+  const add = (clause: string, value: unknown) => {
+    values.push(value);
+    clauses.push(clause.replace("?", `?${values.length}`));
+  };
+  if (filters.dealType !== undefined) add("deal_type = ?", filters.dealType);
+  if (filters.propertyType !== undefined) add("property_type = ?", filters.propertyType);
+  if (filters.status !== undefined) add("status = ?", filters.status);
+  if (filters.neighborhood?.trim()) add("instr(lower(coalesce(neighborhood, '')), lower(?)) > 0", filters.neighborhood.trim());
+  if (filters.areaMinSqm !== undefined) add("area_sqm >= ?", filters.areaMinSqm);
+  if (filters.areaMaxSqm !== undefined) add("area_sqm <= ?", filters.areaMaxSqm);
+  values.push(Math.min(50, Math.max(1, Math.trunc(filters.limit ?? 20) || 20)));
+  return {
+    sql: `SELECT id, property_code, deal_type, property_type, status, area_sqm, neighborhood, updated_at
+      FROM properties WHERE ${clauses.join(" AND ")} ORDER BY updated_at DESC LIMIT ?${values.length}`,
+    values
+  };
+}
+
+export async function searchProperties(
+  db: D1Database, officeId: string, telegramUserId: number, filters: PropertyFilters = {}
+): Promise<{ ok: true; rows: PropertySummary[] } | { ok: false; message: string }> {
+  if (filters.dealType !== undefined && !DEAL_TYPES.includes(filters.dealType)) return { ok: false, message: "فیلتر نوع معامله معتبر نیست." };
+  if (filters.propertyType !== undefined && !PROPERTY_TYPES.includes(filters.propertyType)) return { ok: false, message: "فیلتر نوع ملک معتبر نیست." };
+  if (filters.status !== undefined && !PROPERTY_STATUSES.includes(filters.status)) return { ok: false, message: "فیلتر وضعیت معتبر نیست." };
+  if (filters.neighborhood !== undefined && filters.neighborhood.trim().length > 100) return { ok: false, message: "فیلتر محله حداکثر ۱۰۰ نویسه است." };
+  if (filters.areaMinSqm !== undefined && (!Number.isFinite(filters.areaMinSqm) || filters.areaMinSqm <= 0)) return { ok: false, message: "حداقل متراژ معتبر نیست." };
+  if (filters.areaMaxSqm !== undefined && (!Number.isFinite(filters.areaMaxSqm) || filters.areaMaxSqm <= 0)) return { ok: false, message: "حداکثر متراژ معتبر نیست." };
+  if (filters.areaMinSqm !== undefined && filters.areaMaxSqm !== undefined && filters.areaMinSqm > filters.areaMaxSqm) return { ok: false, message: "حداقل متراژ نمی‌تواند از حداکثر بیشتر باشد." };
+  const member = await membershipFor(db, officeId, telegramUserId);
+  if (!canReadOfficeMember(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
+  const query = buildPropertySearchStatement(officeId, filters);
+  const result = await db.prepare(query.sql).bind(...query.values).all<PropertySummary>();
+  return { ok: true, rows: result.results };
+}
+
 export async function listProperties(
   db: D1Database, officeId: string, telegramUserId: number, limit = 20
 ): Promise<{ ok: true; rows: PropertySummary[] } | { ok: false; message: string }> {
+  return searchProperties(db, officeId, telegramUserId, { limit });
+}
+
+export async function updateProperty(
+  db: D1Database, officeId: string, telegramUserId: number, propertyId: string, input: PropertyUpdateInput
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const invalid = validatePropertyUpdate(input);
+  if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canReadOfficeMember(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
-  const safeLimit = Math.min(50, Math.max(1, Math.trunc(limit) || 20));
-  const result = await db.prepare(`SELECT id, property_code, deal_type, property_type, status, area_sqm, neighborhood, updated_at
-    FROM properties WHERE office_id = ?1 ORDER BY updated_at DESC LIMIT ?2`)
-    .bind(officeId, safeLimit).all<PropertySummary>();
-  return { ok: true, rows: result.results };
+  if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای ویرایش ملک دسترسی فعال و مجاز ندارید." };
+  const columns: Record<keyof PropertyInput, string> = {
+    propertyCode: "property_code", dealType: "deal_type", propertyType: "property_type",
+    areaSqm: "area_sqm", neighborhood: "neighborhood", description: "description"
+  };
+  const values: unknown[] = [];
+  const assignments: string[] = [];
+  for (const key of Object.keys(input) as (keyof PropertyInput)[]) {
+    const value = input[key];
+    values.push(typeof value === "string" ? (key === "description" ? value.trim() : value.trim()) : value);
+    assignments.push(`${columns[key]} = ?${values.length}`);
+  }
+  const now = new Date().toISOString();
+  values.push(now, officeId, propertyId);
+  const result = await db.prepare(`UPDATE properties SET ${assignments.join(", ")}, updated_at = ?${values.length - 2}
+    WHERE office_id = ?${values.length - 1} AND id = ?${values.length}`)
+    .bind(...values).run();
+  if (!result.meta.changes) return { ok: false, message: "ملک در این دفتر پیدا نشد." };
+  await db.prepare(`INSERT INTO audit_events
+    (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+    VALUES (?1, ?2, ?3, 'property.updated', 'property', ?4, ?5, ?6)`)
+    .bind(crypto.randomUUID(), officeId, member!.user_id, propertyId, JSON.stringify(input), now).run();
+  return { ok: true };
 }
 
 export async function updatePropertyStatus(
