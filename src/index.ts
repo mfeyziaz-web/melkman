@@ -140,7 +140,7 @@ function commandHelp(): string {
     "/searchproperties دفتر status=active;deal=sale;type=apartment;area_min=70;area_max=120;neighborhood=سعادت‌آباد — جست‌وجوی فیلترشده",
     "/editproperty دفتر ملک code=TEH-002;area=95;neighborhood=جنت‌آباد — ویرایش مشخصات ملک",
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
-    "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید."
+    "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید.",
     "/invite شناسه‌دفتر شناسه‌تلگرام نقش — دعوت عضو",
     "/accept شناسه‌دفتر — پذیرش دعوت عضویت",
     "/setrole شناسه‌دفتر شناسه‌تلگرام نقش — تغییر نقش توسط مالک",
