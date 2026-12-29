@@ -85,7 +85,7 @@ async function inviteMember(db: D1Database, actorId: number, officeId: string, t
   }
   if (actorId === targetId) return "نمی‌توانید خودتان را دعوت کنید.";
   const now = new Date().toISOString();
-  const targetUserId = `tg_${targetId}`;
+  const targetUserId = (await getUserId(db, targetId)) ?? `tg_${targetId}`;
   try {
     await db.batch([
       db.prepare("INSERT OR IGNORE INTO users (id, telegram_user_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)")
