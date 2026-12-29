@@ -1,34 +1,32 @@
 # MELKMAN Roadmap
 
 ## Phase 0 — Foundation
-- [x] Confirm independent repository.
-- [x] Confirm GitHub connection and repository write access.
-- [x] Add TypeScript/Cloudflare Worker scaffold.
-- [x] Document architecture and safety boundaries.
-- [x] Add automated D1 schema tests and GitHub Actions CI workflow.
-- [x] Execute CI and resolve schema constraint failures (latest run passed).
+- [x] Independent repository, Worker scaffold, architecture and CI.
+- [x] D1 initial schema and automated SQLite schema tests.
+- [x] Secure Telegram webhook validation and request limits.
+- [x] CI runs 16, 17, and 18 passed.
 - [ ] Verify local build/typecheck in a reproducible environment.
 
 ## Phase 1 — Data foundation
-- [x] Define office, user, role, property, customer, interaction, task, and media-reference entities.
-- [x] Draft D1 migration with composite office-level foreign keys.
-- [ ] Add seed fixtures and schema tests.
+- [x] Office, user, membership, property, customer, interaction, task, and media-reference schema.
+- [x] Composite office-level foreign keys and schema tests.
 - [ ] Review indexes and query patterns.
+- [ ] Add migration execution only after a dedicated MELKMAN D1 database is verified.
 
-## Phase 2 — Core CRM
-- [ ] Office/user onboarding and authorization.
-- [ ] Property CRUD and status lifecycle.
-- [ ] Customer needs and contact history.
-- [ ] Search and filters.
-- [ ] Audit trail.
+## Phase 2 — Office onboarding and access
+- [x] Add Telegram commands for office creation and listing memberships.
+- [x] New office creator receives owner membership.
+- [ ] Add explicit authorization checks to every office operation.
+- [ ] Add invitation and member-management flows.
+- [ ] Add audit events for administrative changes.
 
 ## Phase 3 — Telegram workflows
-- [x] Implement Telegram webhook secret verification and safe request validation.
-- [x] Add request-size limits, method checks, and an outbound Telegram timeout.
-- [ ] Role-aware menus and commands (starter /start and /help commands implemented; role checks pending).
-- [ ] Property/customer registration flows.
-- [ ] Notifications and follow-up reminders.
-- [ ] Private media archive using Telegram file IDs.
+- [x] /start and /help.
+- [x] /newoffice and /myoffices handlers (require DB binding).
+- [x] Webhook secret verification, body limit, and outbound timeout.
+- [ ] Configure dedicated D1 binding after account resource review.
+- [ ] Add role-aware menus and property/customer workflows.
+- [ ] Add private media archive using Telegram file IDs.
 
 ## Phase 4 — Matching and listings
 - [ ] Explainable property/customer matching.
@@ -37,7 +35,7 @@
 - [ ] Publish/status/message features only where official permissions allow.
 
 ## Release gates
-- No deployment until the exact MELKMAN Cloudflare resources and free-tier impact are reviewed.
+- No deployment until exact MELKMAN Cloudflare resources and free-tier impact are reviewed.
 - No paid activation or billing changes.
 - No changes to unrelated projects or repositories.
 - Secrets never enter source control.
