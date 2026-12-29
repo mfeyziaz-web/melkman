@@ -47,9 +47,9 @@ test("builds parameterized property filters scoped to one office", () => {
     areaMaxSqm: 120,
     limit: 15
   });
-  assert.match(query.sql, /WHERE office_id = \\?1/);
-  assert.match(query.sql, /status = \\?4/);
-  assert.match(query.sql, /instr\\(lower\\(coalesce\\(neighborhood/);
+  assert.ok(query.sql.includes("WHERE office_id = ?1"));
+  assert.ok(query.sql.includes("status = ?4"));
+  assert.ok(query.sql.includes("instr(lower(coalesce(neighborhood"));
   assert.deepEqual(query.values, ["office-a", "sale", "apartment", "active", "سعادت‌آباد", 70, 120, 15]);
 });
 
@@ -73,7 +73,7 @@ test("searches only inside the requested office and requires active membership",
   const result = await searchProperties(db, "office-a", 123, { status: "active" });
   assert.equal(result.ok, true);
   assert.equal(db.calls.length, 2);
-  assert.match(db.calls[1].sql, /WHERE office_id = \\?1/);
+  assert.ok(db.calls[1].sql.includes("WHERE office_id = ?1"));
   assert.equal(db.calls[1].values[0], "office-a");
 
   const deniedDb = mockDb({ user_id: "user-2", role: "agent", status: "suspended" });
