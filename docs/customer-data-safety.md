@@ -1,19 +1,32 @@
 # Customer Data Safety Gate
 
-## Current implementation boundary
+## Encryption implementation
 
-The customer service stores only opaque encrypted payloads in columns ending in `_ciphertext`. It does not accept a plaintext customer name or phone number. The Telegram command layer must not collect or store real customer personal data until the application encryption adapter is implemented and reviewed.
+- Customer name, phone, and notes are encrypted independently with AES-256-GCM using Web Crypto.
+- Each field receives a fresh 96-bit random nonce and a 128-bit authentication tag.
+- The versioned envelope format is `v1.<nonce-base64url>.<ciphertext-and-tag-base64url>`.
+- Additional authenticated data binds each envelope to MELKMAN, the customer entity, the office ID, and the field name. Copying ciphertext between offices or fields therefore fails authentication.
+- Phone lookup uses HMAC-SHA-256 with a separate key; the digest is stored as 64-character hexadecimal. It is not a plain hash.
+- Encryption and HMAC keys are supplied as runtime secrets; they must never be committed or stored in D1.
 
-## Required before real customer onboarding
+## Runtime secret format
 
-- Implement authenticated encryption (AES-GCM or an equivalent reviewed construction) with a versioned envelope format.
-- Keep encryption keys only in Cloudflare Worker Secrets; never commit them to GitHub or place them in D1.
-- Add key rotation/version handling and tests for tampering, wrong keys, and malformed envelopes.
-- Generate `phone_lookup_hmac` with a separate secret key; never use an ordinary unsalted hash.
-- Record consent only when the customer has actually provided it.
-- Restrict customer detail access by office membership and role; avoid exposing ciphertext or contact data in list output and audit metadata.
-- Define retention, export, correction, and deletion procedures before production use.
+Before any real customer data is accepted, configure these secrets only on the dedicated MELKMAN Worker:
+
+- `CUSTOMER_DATA_ENCRYPTION_KEY`: base64url-encoded 32 random bytes.
+- `CUSTOMER_PHONE_LOOKUP_KEY`: base64url-encoded independent random key of at least 32 bytes.
+
+Do not reuse the same key for encryption and lookup. Do not generate keys in source code or commit them to GitHub. No secrets have been configured by this change and no Worker has been deployed.
+
+## Remaining production gates
+
+- Add key identifiers and a tested key-rotation/migration procedure before storing production data. The current `v1` envelope assumes one active encryption key and does not yet support rotation.
+- Add a narrowly scoped Telegram/application adapter that encrypts plaintext in memory and passes only ciphertext plus keyed digest to the customer service.
+- Keep decryption out of list/search outputs and logs; add an explicit role-checked detail retrieval path before exposing contact information.
+- Record consent only when it has actually been obtained.
+- Define retention, export, correction, and deletion procedures.
+- Review threat model, backup exposure, and operational recovery before production onboarding.
 
 ## Current Telegram scope
 
-The initial customer service functions are repository-level building blocks only. They are not yet exposed as Telegram commands. This is intentional: no plaintext fallback or unencrypted customer capture is permitted.
+Customer service and crypto are repository-level components only. No Telegram command accepts customer name, phone, or notes yet. This is intentional until key rotation, secret configuration, and detail-access controls are complete.
