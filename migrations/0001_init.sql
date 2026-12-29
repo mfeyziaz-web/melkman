@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS property_media (
   created_at TEXT NOT NULL,
   PRIMARY KEY (office_id, id),
   FOREIGN KEY (office_id, property_id)
-    REFERENCES properties(office_id, id) ON DELETE CASCADE
+    REFERENCES properties(office_id, id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS customers (
