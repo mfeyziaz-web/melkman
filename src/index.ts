@@ -1,6 +1,6 @@
 import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
 import { createProperty, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
-import { createCustomerRequirement, listCustomerRequirements, type CustomerRequirementInput } from "./customer-requirement-service.js";
+import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.js";
 import { matchPropertiesToRequirement } from "./property-matching.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
@@ -157,6 +157,7 @@ function commandHelp(): string {
     "/addrequirement دفتر مشتری deal=sale;types=apartment,house;areas=سعادت‌آباد|شهرک غرب;area_min=70;area_max=120;budget_min=50000000000;budget_max=90000000000;bedrooms=2;move_in=2027-02-01 — ثبت نیاز مشتری",
     "/matchproperties دفتر شناسه‌نیازمندی — تطبیق ملک‌های فعال با نیاز مشتری",
     "/requirements دفتر مشتری — نمایش نیازمندی‌های مشتری",
+    "/editrequirement دفتر شناسه‌نیازمندی deal=rent;areas=ونک|جردن;budget_max=300000000 — جایگزینی کامل معیارهای نیازمندی",
     "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید.",
     "/invite شناسه‌دفتر شناسه‌تلگرام نقش — دعوت عضو",
     "/accept شناسه‌دفتر — پذیرش دعوت عضویت",
@@ -273,6 +274,36 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     }
     const result = await createCustomerRequirement(db, officeId, telegramUserId, customerId, input);
     return result.ok ? "نیازمندی مشتری ثبت شد. شناسه: " + result.id : result.message;
+  }
+  if (command === "/editrequirement") {
+    const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
+    const officeId = match?.[1] ?? "";
+    const requirementId = match?.[2] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(requirementId)) {
+      return "نمونه: /editrequirement شناسه‌دفتر شناسه‌نیازمندی deal=rent;areas=ونک|جردن;budget_max=300000000";
+    }
+    const values = parseKeyValues(match?.[3] ?? "");
+    if (!values || !values.deal) return "نوع معامله الزامی است؛ تمام معیارها را با ; جدا کنید.";
+    const allowed = new Set(["deal", "types", "areas", "area_min", "area_max", "budget_min", "budget_max", "bedrooms", "move_in"]);
+    if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از فیلدهای نیازمندی ناشناخته است.";
+    const parseOptionalNumber = (value: string | undefined) => value === undefined || value === "" ? null : Number(value);
+    const input: CustomerRequirementInput = {
+      dealType: values.deal as CustomerRequirementInput["dealType"],
+      propertyTypes: values.types ? values.types.split(",").map(value => value.trim()) as CustomerRequirementInput["propertyTypes"] : [],
+      areas: values.areas ? values.areas.split("|").map(value => value.trim()) : [],
+      areaMinSqm: parseOptionalNumber(values.area_min),
+      areaMaxSqm: parseOptionalNumber(values.area_max),
+      budgetMinIrr: parseOptionalNumber(values.budget_min),
+      budgetMaxIrr: parseOptionalNumber(values.budget_max),
+      bedroomsMin: parseOptionalNumber(values.bedrooms),
+      moveInDate: values.move_in || null
+    };
+    for (const key of ["area_min", "area_max", "budget_min", "budget_max", "bedrooms"]) {
+      const value = values[key];
+      if (value !== undefined && value !== "" && !Number.isFinite(Number(value))) return "مقادیر متراژ، بودجه و اتاق باید عدد معتبر باشند.";
+    }
+    const result = await updateCustomerRequirement(db, officeId, telegramUserId, requirementId, input);
+    return result.ok ? "نیازمندی با موفقیت به‌روزرسانی شد." : result.message;
   }
   if (command === "/requirements") {
     const parts = argument.split(/\s+/).filter(Boolean);
