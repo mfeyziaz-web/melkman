@@ -6,7 +6,7 @@
 - [x] Add TypeScript/Cloudflare Worker scaffold.
 - [x] Document architecture and safety boundaries.
 - [x] Add automated D1 schema tests and GitHub Actions CI workflow.
-- [ ] Execute CI and resolve any failures (latest schema constraint fix committed; rerun pending).
+- [x] Execute CI and resolve schema constraint failures (latest run passed).
 - [ ] Verify local build/typecheck in a reproducible environment.
 
 ## Phase 1 — Data foundation
@@ -22,9 +22,9 @@
 - [ ] Search and filters.
 - [ ] Audit trail.
 
-## Phase 3 — Telegram workflows
-- [ ] Secure webhook verification.
-- [ ] Role-aware menus and commands.
+## Phase 3 — Telegram workflows\n\nCurrent implementation: webhook endpoint validates Telegram's secret-token header and supports starter /start and /help replies. Bot token and webhook secret must be configured as Worker secrets before live use; no deployment or secret setup has been performed.
+- [x] Implement Telegram webhook secret verification and safe request validation.
+- [ ] Role-aware menus and commands (starter /start and /help commands implemented; role checks pending).
 - [ ] Property/customer registration flows.
 - [ ] Notifications and follow-up reminders.
 - [ ] Private media archive using Telegram file IDs.
