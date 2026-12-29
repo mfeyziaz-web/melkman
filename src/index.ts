@@ -243,7 +243,7 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     return result.ok ? "مشخصات ملک با موفقیت ویرایش شد." : result.message;
   }
   if (command === "/addrequirement") {
-    const match = argument.match(/^(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]*))?$/);
+    const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
     const officeId = match?.[1] ?? "";
     const customerId = match?.[2] ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(customerId)) {
@@ -273,7 +273,7 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     return result.ok ? "نیازمندی مشتری ثبت شد. شناسه: " + result.id : result.message;
   }
   if (command === "/requirements") {
-    const parts = argument.split(/\\s+/).filter(Boolean);
+    const parts = argument.split(/\s+/).filter(Boolean);
     const [officeId = "", customerId = ""] = parts;
     if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(customerId)) {
       return "نمونه: /requirements شناسه‌دفتر شناسه‌مشتری";
@@ -283,10 +283,10 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     if (!result.rows.length) return "برای این مشتری هنوز نیازمندی ثبت نشده است.";
     return ["نیازمندی‌های مشتری:", ...result.rows.map((r, i) =>
       `${i + 1}. معامله: ${r.deal_type} | انواع ملک: ${r.property_types.join(", ") || "همه"}` +
-      `\\nمحله‌ها: ${r.areas.join("، ") || "همه"} | متراژ: ${r.area_min_sqm ?? "—"} تا ${r.area_max_sqm ?? "—"} متر` +
-      `\\nبودجه: ${r.budget_min_irr ?? "—"} تا ${r.budget_max_irr ?? "—"} ریال | اتاق: ${r.bedrooms_min ?? "—"}` +
-      `\\nتاریخ جابه‌جایی: ${r.move_in_date ?? "ثبت نشده"} | شناسه: ${r.id}`
-    )].join("\\n\\n");
+      `\nمحله‌ها: ${r.areas.join("، ") || "همه"} | متراژ: ${r.area_min_sqm ?? "—"} تا ${r.area_max_sqm ?? "—"} متر` +
+      `\nبودجه: ${r.budget_min_irr ?? "—"} تا ${r.budget_max_irr ?? "—"} ریال | اتاق: ${r.bedrooms_min ?? "—"}` +
+      `\nتاریخ جابه‌جایی: ${r.move_in_date ?? "ثبت نشده"} | شناسه: ${r.id}`
+    )].join("\n\n");
   }
   if (command === "/setpropertystatus") {
     const parts = argument.split(/\s+/).filter(Boolean);
