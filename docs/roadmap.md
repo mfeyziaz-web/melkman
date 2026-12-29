@@ -4,14 +4,14 @@
 - [x] Independent repository, Worker scaffold, architecture and CI.
 - [x] D1 initial schema and automated SQLite schema tests.
 - [x] Secure Telegram webhook validation and request limits.
-- [x] CI runs 16, 17, and 18 passed.
-- [ ] Verify local build/typecheck in a reproducible environment.
+- [x] CI runs 16–21 passed.
 
 ## Phase 1 — Data foundation
 - [x] Office, user, membership, property, customer, interaction, task, and media-reference schema.
 - [x] Composite office-level foreign keys and schema tests.
-- [ ] Review indexes and query patterns.
-- [ ] Add migration execution only after a dedicated MELKMAN D1 database is verified.
+- [x] Dedicated MELKMAN D1 database created in EU jurisdiction.
+- [x] Initial migration applied to the dedicated database and table/index inventory verified.
+- [ ] Review indexes and query patterns under representative workload.
 
 ## Phase 2 — Office onboarding and access
 - [x] Add Telegram commands for office creation and listing memberships.
@@ -22,9 +22,10 @@
 
 ## Phase 3 — Telegram workflows
 - [x] /start and /help.
-- [x] /newoffice and /myoffices handlers (require DB binding).
+- [x] /newoffice and /myoffices handlers.
 - [x] Webhook secret verification, body limit, and outbound timeout.
-- [ ] Configure dedicated D1 binding after account resource review.
+- [x] Dedicated D1 binding added to Worker configuration.
+- [ ] Configure Telegram secrets securely and deploy the Worker.
 - [ ] Add role-aware menus and property/customer workflows.
 - [ ] Add private media archive using Telegram file IDs.
 
@@ -35,7 +36,6 @@
 - [ ] Publish/status/message features only where official permissions allow.
 
 ## Release gates
-- No deployment until exact MELKMAN Cloudflare resources and free-tier impact are reviewed.
 - No paid activation or billing changes.
 - No changes to unrelated projects or repositories.
 - Secrets never enter source control.
