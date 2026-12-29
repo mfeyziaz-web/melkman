@@ -48,9 +48,9 @@ async function importHmacKey(encoded: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 }
 
-function additionalData(officeId: string, field: "name" | "phone" | "notes"): Uint8Array {
+function additionalData(officeId: string, field: "name" | "phone" | "notes"): ArrayBuffer {
   if (!officeId || officeId.length > 128) throw new Error("Invalid office context");
-  return toArrayBuffer(encoder.encode(`MELKMAN|customer|v1|${officeId}|${field}`)) as unknown as Uint8Array;
+  return toArrayBuffer(encoder.encode(`MELKMAN|customer|v1|${officeId}|${field}`));
 }
 
 export async function encryptCustomerField(
@@ -65,7 +65,7 @@ export async function encryptCustomerField(
   const key = await importAesKey(encryptionKeyBase64Url);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: additionalData(officeId, field) as unknown as ArrayBuffer, tagLength: 128 },
+    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: additionalData(officeId, field), tagLength: 128 },
     key,
     toArrayBuffer(encoder.encode(plaintext))
   );
