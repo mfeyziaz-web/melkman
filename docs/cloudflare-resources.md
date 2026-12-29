@@ -4,15 +4,16 @@
 
 - Name: `melkman-db`
 - Binding: `DB`
+- Database ID: `c323dec6-8b6e-4b59-87a5-c48065d3796a`
 - Jurisdiction: `eu`
 - Primary region hint: Western Europe
-- Database ID is configured in `wrangler.jsonc`.
+- Configured in `wrangler.jsonc`.
 
-This database was created specifically for MELKMAN. It is separate from all pre-existing project databases. The initial schema migration has **not** been applied yet.
+The database was created specifically for MELKMAN. It is separate from all pre-existing project databases. The initial schema migration `0001_init.sql` has been applied successfully and verified. The database currently contains the initial office, membership, property, customer, task, interaction, media-reference, audit and index structures. No customer data has been inserted.
 
 ## Deployment gate
 
-The Worker has not been deployed or changed in production. Deployment remains blocked until the Telegram bot token and webhook secret are configured as Worker secrets through a secure channel, and the final pre-deployment review is complete. Never commit secret values.
+The Worker has not been deployed or changed in production. Deployment remains deferred until the Telegram bot token and webhook secret are configured as Worker secrets through a secure channel, followed by a final pre-deployment review. Never commit secret values.
 
 ## Cost guard
 
