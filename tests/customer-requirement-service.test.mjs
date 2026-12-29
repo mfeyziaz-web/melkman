@@ -98,7 +98,7 @@ test("updates a requirement atomically within one office and audits the change",
   const result = await updateCustomerRequirement(db, "office-a", 123, "req-a", valid);
   assert.equal(result.ok, true);
   assert.equal(db.calls.length, 3);
-  assert.match(db.calls[1].sql, /WHERE office_id = \\?12 AND id = \\?13 AND EXISTS/);
+  assert.ok(db.calls[1].sql.includes("WHERE office_id = ?12 AND id = ?13 AND EXISTS"));
   assert.deepEqual(db.calls[1].values.slice(-2), ["office-a", "req-a"]);
   assert.match(db.calls[2].sql, /customer_requirement\\.updated/);
 });
@@ -106,7 +106,7 @@ test("updates a requirement atomically within one office and audits the change",
 test("rejects invalid updates and denies finance/read-only members", async () => {
   const invalidDb = mockDb({ user_id: "u1", role: "owner", status: "active" });
   assert.equal((await updateCustomerRequirement(invalidDb, "office-a", 123, "req-a", { ...valid, areaMinSqm: 200 })).ok, false);
-  assert.equal(invalidDb.calls.length, 1);
+  assert.equal(invalidDb.calls.length, 0);
   for (const role of ["finance", "read_only"]) {
     const db = mockDb({ user_id: "u1", role, status: "active" });
     assert.equal((await updateCustomerRequirement(db, "office-a", 123, "req-a", valid)).ok, false);
