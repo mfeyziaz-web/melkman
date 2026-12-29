@@ -118,6 +118,7 @@ async function changeRole(db: D1Database, actorId: number, officeId: string, tar
   const actor = await getMembership(db, officeId, actorId);
   const target = await getMembership(db, officeId, targetId);
   if (!canChangeMemberRole(actor, target, role)) return "تغییر نقش با این سطح دسترسی مجاز نیست.";
+  if (!actor || !target) return "عضو یا مالک فعال پیدا نشد.";
   const now = new Date().toISOString();
   await db.batch([
     db.prepare("UPDATE office_memberships SET role = ?1 WHERE office_id = ?2 AND user_id = ?3 AND status = 'active' AND role <> 'owner'")
