@@ -16,6 +16,12 @@ export interface EncryptedCustomerFields {
   notesCiphertext: string | null;
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 function decodeBase64Url(value: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("Invalid key encoding");
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/") +
@@ -33,18 +39,18 @@ function encodeBase64Url(value: Uint8Array): string {
 async function importAesKey(encoded: string): Promise<CryptoKey> {
   const raw = decodeBase64Url(encoded);
   if (raw.byteLength !== AES_KEY_BYTES) throw new Error("AES-256 key must be 32 bytes");
-  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 async function importHmacKey(encoded: string): Promise<CryptoKey> {
   const raw = decodeBase64Url(encoded);
   if (raw.byteLength < MIN_HMAC_KEY_BYTES) throw new Error("HMAC key must be at least 32 bytes");
-  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 }
 
 function additionalData(officeId: string, field: "name" | "phone" | "notes"): Uint8Array {
   if (!officeId || officeId.length > 128) throw new Error("Invalid office context");
-  return encoder.encode(`MELKMAN|customer|v1|${officeId}|${field}`);
+  return toArrayBuffer(encoder.encode(`MELKMAN|customer|v1|${officeId}|${field}`)) as unknown as Uint8Array;
 }
 
 export async function encryptCustomerField(
@@ -59,9 +65,9 @@ export async function encryptCustomerField(
   const key = await importAesKey(encryptionKeyBase64Url);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: additionalData(officeId, field), tagLength: 128 },
+    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: additionalData(officeId, field) as unknown as ArrayBuffer, tagLength: 128 },
     key,
-    encoder.encode(plaintext)
+    toArrayBuffer(encoder.encode(plaintext))
   );
   return `${VERSION}.${encodeBase64Url(iv)}.${encodeBase64Url(new Uint8Array(ciphertext))}`;
 }
@@ -80,9 +86,9 @@ export async function decryptCustomerField(
   if (iv.byteLength !== 12 || ciphertext.byteLength < 16) throw new Error("Malformed encrypted envelope");
   const key = await importAesKey(encryptionKeyBase64Url);
   const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv, additionalData: additionalData(officeId, field), tagLength: 128 },
+    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: additionalData(officeId, field) as unknown as ArrayBuffer, tagLength: 128 },
     key,
-    ciphertext
+    toArrayBuffer(ciphertext)
   );
   return decoder.decode(plaintext);
 }
@@ -105,6 +111,6 @@ export async function createPhoneLookupHmac(phone: string, phoneLookupKeyBase64U
   const normalized = phone.replace(/[\s()-]/g, "");
   if (!/^\+?[0-9]{7,15}$/.test(normalized)) throw new Error("Invalid phone number");
   const key = await importHmacKey(phoneLookupKeyBase64Url);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(normalized));
+  const signature = await crypto.subtle.sign("HMAC", key, toArrayBuffer(encoder.encode(normalized)));
   return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
 }
