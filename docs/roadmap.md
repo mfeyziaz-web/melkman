@@ -6,7 +6,7 @@
 - [x] Add TypeScript/Cloudflare Worker scaffold.
 - [x] Document architecture and safety boundaries.
 - [x] Add automated D1 schema tests and GitHub Actions CI workflow.
-- [ ] Execute CI and resolve any failures.
+- [ ] Execute CI and resolve any failures (latest schema constraint fix committed; rerun pending).
 - [ ] Verify local build/typecheck in a reproducible environment.
 
 ## Phase 1 — Data foundation
