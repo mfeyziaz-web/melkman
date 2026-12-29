@@ -1,4 +1,5 @@
 import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
+import { createProperty, listProperties, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
@@ -134,6 +135,9 @@ function commandHelp(): string {
     "راهنمای ملک‌من", "/start — شروع کار", "/help — راهنما",
     "/newoffice نام دفتر — ساخت دفتر و ثبت شما به‌عنوان مالک",
     "/myoffices — نمایش دفترها و شناسهٔ آن‌ها",
+    "/newproperty دفتر کد sale apartment [متراژ] [محله] — ثبت پیش‌نویس ملک",
+    "/properties شناسه‌دفتر — نمایش املاک دفتر",
+    "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
     "/invite شناسه‌دفتر شناسه‌تلگرام نقش — دعوت عضو",
     "/accept شناسه‌دفتر — پذیرش دعوت عضویت",
     "/setrole شناسه‌دفتر شناسه‌تلگرام نقش — تغییر نقش توسط مالک",
@@ -149,6 +153,39 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     if (!argument || argument.length > 120) return "نام دفتر را پس از دستور وارد کنید. نمونه: /newoffice املاک نمونه";
     try { await createOffice(db, telegramUserId, argument); return "دفتر ایجاد شد و نقش مالک برای شما ثبت شد. برای مشاهده: /myoffices"; }
     catch { return "ساخت دفتر انجام نشد. لطفاً بعداً دوباره تلاش کنید."; }
+  }
+  if (command === "/newproperty") {
+    const parts = argument.split(/\\s+/).filter(Boolean);
+    const officeId = parts[0] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId) || parts.length < 4 || parts.length > 6) {
+      return "نمونه: /newproperty شناسه‌دفتر کدملک sale apartment [متراژ] [محله]";
+    }
+    const area = parts[4] === undefined ? null : Number(parts[4]);
+    if (parts[4] !== undefined && (!Number.isFinite(area) || area === null)) return "متراژ باید عدد معتبر باشد.";
+    const result = await createProperty(db, officeId, telegramUserId, {
+      propertyCode: parts[1]!, dealType: parts[2] as DealType, propertyType: parts[3] as PropertyType,
+      areaSqm: area, neighborhood: parts[5] ?? null
+    });
+    return result.ok ? "پروندهٔ ملک به‌صورت پیش‌نویس ثبت شد. شناسه: " + result.id : result.message;
+  }
+  if (command === "/properties") {
+    const officeId = argument.trim();
+    if (!/^[0-9a-f-]{36}$/i.test(officeId)) return "نمونه: /properties شناسه‌دفتر";
+    const result = await listProperties(db, officeId, telegramUserId);
+    if (!result.ok) return result.message;
+    if (!result.rows.length) return "هنوز ملکی در این دفتر ثبت نشده است.";
+    return ["فهرست املاک:", ...result.rows.map((p, i) =>
+      `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\nشناسه: ${p.id}`
+    )].join("\\n\\n");
+  }
+  if (command === "/setpropertystatus") {
+    const parts = argument.split(/\\s+/).filter(Boolean);
+    const [officeId = "", propertyId = "", status] = parts;
+    if (parts.length !== 3 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
+      return "نمونه: /setpropertystatus شناسه‌دفتر شناسه‌ملک active";
+    }
+    const result = await updatePropertyStatus(db, officeId, telegramUserId, propertyId, status as PropertyStatus);
+    return result.ok ? "وضعیت ملک به‌روزرسانی شد." : result.message;
   }
   if (command === "/myoffices") {
     try { return await listOffices(db, telegramUserId); }
