@@ -114,3 +114,47 @@ export async function createPhoneLookupHmac(phone: string, phoneLookupKeyBase64U
   const signature = await crypto.subtle.sign("HMAC", key, toArrayBuffer(encoder.encode(normalized)));
   return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
 }
+
+export interface CustomerEncryptionKeyring {
+  activeKeyId: string;
+  keys: Record<string, string>;
+}
+
+function validateKeyId(keyId: string): void {
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(keyId)) throw new Error("Invalid encryption key ID");
+}
+
+export async function encryptCustomerFieldWithKeyring(
+  plaintext: string,
+  officeId: string,
+  field: "name" | "phone" | "notes",
+  keyring: CustomerEncryptionKeyring
+): Promise<string> {
+  validateKeyId(keyring.activeKeyId);
+  const encodedKey = keyring.keys[keyring.activeKeyId];
+  if (!encodedKey) throw new Error("Active encryption key is unavailable");
+  const legacyEnvelope = await encryptCustomerField(plaintext, officeId, field, encodedKey);
+  const [, nonce, ciphertext] = legacyEnvelope.split(".");
+  return `v2.${keyring.activeKeyId}.${nonce}.${ciphertext}`;
+}
+
+export async function decryptCustomerFieldWithKeyring(
+  envelope: string,
+  officeId: string,
+  field: "name" | "phone" | "notes",
+  keyring: CustomerEncryptionKeyring
+): Promise<string> {
+  if (typeof envelope !== "string" || envelope.length > 12000) throw new Error("Invalid encrypted envelope");
+  const parts = envelope.split(".");
+  if (parts.length === 3 && parts[0] === "v1") {
+    const legacyKey = keyring.keys[keyring.activeKeyId];
+    if (!legacyKey) throw new Error("Legacy encryption key is unavailable");
+    return decryptCustomerField(envelope, officeId, field, legacyKey);
+  }
+  if (parts.length !== 4 || parts[0] !== "v2") throw new Error("Unsupported encrypted envelope");
+  const keyId = parts[1]!;
+  validateKeyId(keyId);
+  const encodedKey = keyring.keys[keyId];
+  if (!encodedKey) throw new Error("Encryption key version is unavailable");
+  return decryptCustomerField(`v1.${parts[2]}.${parts[3]}`, officeId, field, encodedKey);
+}
