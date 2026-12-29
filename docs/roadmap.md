@@ -44,7 +44,7 @@
 - [ ] Add private media archive using Telegram file IDs.
 
 ## Phase 4 — Matching and listings
-- [ ] Customer requirement capture and validation.
+- [x] Customer requirement capture and validation (office-scoped service, structured filters, and Telegram commands).
 - [ ] Explainable property/customer matching.
 - [ ] Draft listing text and media selection.
 - [ ] Authorized Divar/Kenar integration assessment.
