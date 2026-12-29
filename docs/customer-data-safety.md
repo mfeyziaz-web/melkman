@@ -30,3 +30,15 @@ Do not reuse the same key for encryption and lookup. Do not generate keys in sou
 ## Current Telegram scope
 
 Customer service and crypto are repository-level components only. No Telegram command accepts customer name, phone, or notes yet. This is intentional until key rotation, secret configuration, and detail-access controls are complete.
+
+## Key rotation support
+
+The crypto module now supports key-identified `v2` envelopes:
+
+- New encryption uses the configured `activeKeyId`.
+- Decryption selects the key by the key ID embedded in the envelope.
+- Old keys must remain in the keyring until every record encrypted with them has been re-encrypted and verified.
+- Legacy `v1` envelopes have no key ID; configure `legacyKeyId` to identify the key that originally encrypted them.
+- Never remove an old key merely because a new key has become active. A migration must decrypt and re-encrypt records in controlled batches, verify results, and retain a tested recovery path.
+
+This is library-level key selection support, not a complete production rotation workflow. There is not yet a Worker-secret parser, key-rotation job, database migration state, or operational rollback procedure. Production customer onboarding remains blocked until those pieces and access-controlled decryption are implemented and reviewed.
