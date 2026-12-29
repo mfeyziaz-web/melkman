@@ -118,6 +118,7 @@ export async function createPhoneLookupHmac(phone: string, phoneLookupKeyBase64U
 export interface CustomerEncryptionKeyring {
   activeKeyId: string;
   keys: Record<string, string>;
+  legacyKeyId?: string;
 }
 
 function validateKeyId(keyId: string): void {
@@ -147,7 +148,8 @@ export async function decryptCustomerFieldWithKeyring(
   if (typeof envelope !== "string" || envelope.length > 12000) throw new Error("Invalid encrypted envelope");
   const parts = envelope.split(".");
   if (parts.length === 3 && parts[0] === "v1") {
-    const legacyKey = keyring.keys[keyring.activeKeyId];
+    const legacyKeyId = keyring.legacyKeyId ?? keyring.activeKeyId;
+    const legacyKey = keyring.keys[legacyKeyId];
     if (!legacyKey) throw new Error("Legacy encryption key is unavailable");
     return decryptCustomerField(envelope, officeId, field, legacyKey);
   }
