@@ -166,6 +166,45 @@ export async function createCustomerRequirement(
   }
 }
 
+export async function updateCustomerRequirement(
+  db: D1Database, officeId: string, telegramUserId: number, requirementId: string,
+  input: CustomerRequirementInput
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const invalid = validateCustomerRequirement(input);
+  if (invalid) return { ok: false, message: invalid };
+  const member = await membershipFor(db, officeId, telegramUserId);
+  if (!member || !canWrite(member)) return { ok: false, message: "برای ویرایش نیازمندی در این دفتر دسترسی فعال و مجاز ندارید." };
+  const now = new Date().toISOString();
+  try {
+    const results = await db.batch([
+      db.prepare(`UPDATE customer_requirements SET deal_type = ?1, property_types_json = ?2, areas_json = ?3,
+        area_min_sqm = ?4, area_max_sqm = ?5, budget_min_irr = ?6, budget_max_irr = ?7,
+        bedrooms_min = ?8, move_in_date = ?9, notes_ciphertext = ?10, updated_at = ?11
+        WHERE office_id = ?12 AND id = ?13 AND EXISTS (
+          SELECT 1 FROM customers c WHERE c.office_id = ?12
+            AND c.id = customer_requirements.customer_id AND c.status = 'active'
+        )`)
+        .bind(input.dealType, JSON.stringify(input.propertyTypes ?? []),
+          JSON.stringify((input.areas ?? []).map(value => value.trim())),
+          input.areaMinSqm ?? null, input.areaMaxSqm ?? null, input.budgetMinIrr ?? null,
+          input.budgetMaxIrr ?? null, input.bedroomsMin ?? null, input.moveInDate ?? null,
+          input.notesCiphertext ?? null, now, officeId, requirementId),
+      db.prepare(`INSERT INTO audit_events
+        (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        SELECT ?1, ?2, ?3, 'customer_requirement.updated', 'customer_requirement', ?4, ?5, ?6
+        WHERE EXISTS (SELECT 1 FROM customer_requirements WHERE office_id = ?2 AND id = ?4)`)
+        .bind(crypto.randomUUID(), officeId, member.user_id, requirementId,
+          JSON.stringify({ deal_type: input.dealType }), now)
+    ]);
+    if (results.some(result => result.meta.changes !== 1)) {
+      return { ok: false, message: "نیازمندی یا مشتری فعال در این دفتر پیدا نشد؛ تغییری ثبت نشد." };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "ویرایش نیازمندی انجام نشد؛ اطلاعات و محدوده‌ها را بررسی کنید." };
+  }
+}
+
 export async function listCustomerRequirements(
   db: D1Database, officeId: string, telegramUserId: number, customerId: string
 ): Promise<{ ok: true; rows: CustomerRequirementSummary[] } | { ok: false; message: string }> {
