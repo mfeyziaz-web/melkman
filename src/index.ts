@@ -1,6 +1,7 @@
 import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
 import { createProperty, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
 import { createCustomerRequirement, listCustomerRequirements, type CustomerRequirementInput } from "./customer-requirement-service.js";
+import { matchPropertiesToRequirement } from "./property-matching.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
@@ -154,6 +155,7 @@ function commandHelp(): string {
     "/editproperty دفتر ملک code=TEH-002;area=95;neighborhood=جنت‌آباد — ویرایش مشخصات ملک",
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
     "/addrequirement دفتر مشتری deal=sale;types=apartment,house;areas=سعادت‌آباد|شهرک غرب;area_min=70;area_max=120;budget_min=50000000000;budget_max=90000000000;bedrooms=2;move_in=2027-02-01 — ثبت نیاز مشتری",
+    "/matchproperties دفتر شناسه‌نیازمندی — تطبیق ملک‌های فعال با نیاز مشتری",
     "/requirements دفتر مشتری — نمایش نیازمندی‌های مشتری",
     "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید.",
     "/invite شناسه‌دفتر شناسه‌تلگرام نقش — دعوت عضو",
@@ -287,6 +289,22 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
       `\nبودجه: ${r.budget_min_irr ?? "—"} تا ${r.budget_max_irr ?? "—"} ریال | اتاق: ${r.bedrooms_min ?? "—"}` +
       `\nتاریخ جابه‌جایی: ${r.move_in_date ?? "ثبت نشده"} | شناسه: ${r.id}`
     )].join("\n\n");
+  }
+  if (command === "/matchproperties") {
+    const parts = argument.split(/\\s+/).filter(Boolean);
+    const [officeId = "", requirementId = ""] = parts;
+    if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(requirementId)) {
+      return "نمونه: /matchproperties شناسه‌دفتر شناسه‌نیازمندی";
+    }
+    const result = await matchPropertiesToRequirement(db, officeId, telegramUserId, requirementId);
+    if (!result.ok) return result.message;
+    if (!result.rows.length) return "ملک فعالی با نوع معاملهٔ موردنیاز پیدا نشد.";
+    return ["بهترین تطبیق‌ها (امتیاز از ۱۰۰):", ...result.rows.map((row, i) =>
+      `${i + 1}. ${row.propertyCode} — ${row.score}٪` +
+      `\\nمنطبق: ${row.matched.join("، ") || "هیچ مورد"}` +
+      `\\nنیازمند بررسی: ${row.unmatched.join("، ") || "هیچ مورد"}` +
+      `\\nشناسه: ${row.propertyId}`
+    )].join("\\n\\n");
   }
   if (command === "/setpropertystatus") {
     const parts = argument.split(/\s+/).filter(Boolean);
