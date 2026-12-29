@@ -21,7 +21,7 @@
 - [x] Audit events for office creation, invitations, acceptance, and role changes.
 - [ ] Add explicit authorization checks to every future office data operation.
 - [ ] Add invitation expiry and revocation.
-- [ ] Add automated behavioral tests for command-level authorization.
+- [x] Add unit tests for role policy decisions (read, property write, invitation, role change).
 
 ## Phase 3 — Telegram workflows
 - [x] /start and /help.
