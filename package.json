@@ -7,11 +7,12 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:access && npm run test:property && npm run test:customer && npm run test:customer-crypto && npm run typecheck",
+    "check": "npm run test:access && npm run test:property && npm run test:customer && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck",
     "test:access": "node --experimental-strip-types --test tests/access-policy.test.mjs",
     "test:property": "node --experimental-strip-types --test tests/property-service.test.mjs",
     "test:customer": "node --experimental-strip-types --test tests/customer-service.test.mjs",
-    "test:customer-crypto": "node --experimental-strip-types --test tests/customer-crypto.test.mjs"
+    "test:customer-crypto": "node --experimental-strip-types --test tests/customer-crypto.test.mjs",
+    "test:customer-rotation": "node --experimental-strip-types --test tests/customer-key-rotation.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
