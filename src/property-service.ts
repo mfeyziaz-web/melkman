@@ -45,7 +45,7 @@ function canWriteOfficeProperty(member: MembershipRow | null): boolean {
 }
 
 export function validatePropertyInput(input: PropertyInput): string | null {
-  if (!/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
   if (!DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
   if (!PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
   if (input.areaSqm !== undefined && input.areaSqm !== null && (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
@@ -57,7 +57,7 @@ export function validatePropertyInput(input: PropertyInput): string | null {
 export function validatePropertyUpdate(input: PropertyUpdateInput): string | null {
   if (!Object.keys(input).some(key => input[key as keyof PropertyInput] !== undefined)) return "حداقل یک فیلد برای ویرایش وارد کنید.";
   if (input.propertyCode !== undefined &&
-      !/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) {
+      !/^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) {
     return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
   }
   if (input.dealType !== undefined && !DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
