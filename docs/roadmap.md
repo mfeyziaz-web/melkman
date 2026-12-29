@@ -45,7 +45,8 @@
 
 ## Phase 4 — Matching and listings
 - [x] Customer requirement capture and validation (office-scoped service, structured filters, and Telegram commands).
-- [ ] Explainable property/customer matching.
+- [x] Add explainable property/customer matching with office-scoped queries, weighted criteria, and Telegram results.
+- [ ] Calibrate match weights with real agency feedback before using scores for business decisions.
 - [ ] Draft listing text and media selection.
 - [ ] Authorized Divar/Kenar integration assessment.
 - [ ] Publish/status/message features only where official permissions allow.
