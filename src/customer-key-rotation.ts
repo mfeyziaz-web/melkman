@@ -72,7 +72,12 @@ export async function rotateCustomerEncryptionBatch(
         row.phone_ciphertext, row.notes_ciphertext));
   }
 
-  if (statements.length) await db.batch(statements);
+  if (statements.length) {
+    const results = await db.batch(statements);
+    if (results.some(result => result.meta.changes !== 1)) {
+      throw new Error("Customer data changed during key rotation; retry this page");
+    }
+  }
   const lastId = rows.results.length ? rows.results[rows.results.length - 1]!.id : null;
   return {
     processed: rows.results.length,
