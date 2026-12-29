@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { rotateCustomerEncryptionBatch } from "../src/customer-key-rotation.ts";
+import {
+  encryptCustomerField,
+  decryptCustomerFieldWithKeyring,
+  createPhoneLookupHmac
+} from "../src/customer-crypto.ts";
+
+const toBase64Url = bytes => Buffer.from(bytes).toString("base64url");
+
+test("rotation re-encrypts a bounded page, rotates phone HMAC, and scopes updates to one office", async () => {
+  const oldKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const newKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const newLookupKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const ring = {
+    activeKeyId: "new-key",
+    legacyKeyId: "old-key",
+    keys: { "old-key": oldKey, "new-key": newKey }
+  };
+  const row = {
+    id: "customer-001",
+    name_ciphertext: await encryptCustomerField("مشتری نمونه", "office-a", "name", oldKey),
+    phone_ciphertext: await encryptCustomerField("+989121234567", "office-a", "phone", oldKey),
+    phone_lookup_hmac: await createPhoneLookupHmac("+989121234567", toBase64Url(crypto.getRandomValues(new Uint8Array(32)))),
+    notes_ciphertext: await encryptCustomerField("یادداشت", "office-a", "notes", oldKey)
+  };
+  let selectSql = "";
+  let selectBindings = [];
+  let updates = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          if (sql.startsWith("SELECT")) {
+            selectSql = sql;
+            selectBindings = values;
+            return { all: async () => ({ results: [row] }) };
+          }
+          return { sql, values };
+        }
+      };
+    },
+    batch: async statements => { updates = statements; return []; }
+  };
+  const result = await rotateCustomerEncryptionBatch(db, "office-a", null, ring, newLookupKey, { batchSize: 1 });
+  assert.equal(result.processed, 1);
+  assert.equal(result.nextCursor, "customer-001");
+  assert.equal(result.done, false);
+  assert.match(selectSql, /office_id = \?1/);
+  assert.deepEqual(selectBindings, ["office-a", null, 1]);
+  assert.equal(updates.length, 1);
+  assert.match(updates[0].sql, /WHERE office_id = \?6 AND id = \?7/);
+  const values = updates[0].values;
+  assert.equal(await decryptCustomerFieldWithKeyring(values[0], "office-a", "name", ring), "مشتری نمونه");
+  assert.equal(await decryptCustomerFieldWithKeyring(values[1], "office-a", "phone", ring), "+989121234567");
+  assert.equal(await decryptCustomerFieldWithKeyring(values[3], "office-a", "notes", ring), "یادداشت");
+  assert.equal(values[2], await createPhoneLookupHmac("+989121234567", newLookupKey));
+});
+
+test("rotation returns done for an empty page without issuing writes", async () => {
+  let writes = 0;
+  const db = {
+    prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }),
+    batch: async () => { writes++; return []; }
+  };
+  const key = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const result = await rotateCustomerEncryptionBatch(db, "office-a", "last-id", {
+    activeKeyId: "active", keys: { active: key }
+  }, key);
+  assert.deepEqual(result, { processed: 0, nextCursor: null, done: true });
+  assert.equal(writes, 0);
+});
