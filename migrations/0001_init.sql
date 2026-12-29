@@ -2,8 +2,6 @@
 -- Apply only to a newly created MELKMAN database after free-tier review.
 -- Never run this against a database belonging to another project.
 
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS offices (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
@@ -127,11 +125,11 @@ CREATE TABLE IF NOT EXISTS interactions (
   created_at TEXT NOT NULL,
   PRIMARY KEY (office_id, id),
   FOREIGN KEY (office_id, customer_id)
-    REFERENCES customers(office_id, id) ON DELETE SET NULL,
+    REFERENCES customers(office_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (office_id, property_id)
-    REFERENCES properties(office_id, id) ON DELETE SET NULL,
+    REFERENCES properties(office_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (office_id, actor_user_id)
-    REFERENCES office_memberships(office_id, user_id) ON DELETE SET NULL
+    REFERENCES office_memberships(office_id, user_id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -149,11 +147,11 @@ CREATE TABLE IF NOT EXISTS tasks (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (office_id, id),
   FOREIGN KEY (office_id, assigned_user_id)
-    REFERENCES office_memberships(office_id, user_id) ON DELETE SET NULL,
+    REFERENCES office_memberships(office_id, user_id) ON DELETE RESTRICT,
   FOREIGN KEY (office_id, customer_id)
-    REFERENCES customers(office_id, id) ON DELETE SET NULL,
+    REFERENCES customers(office_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (office_id, property_id)
-    REFERENCES properties(office_id, id) ON DELETE SET NULL
+    REFERENCES properties(office_id, id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS audit_events (
@@ -168,7 +166,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
   PRIMARY KEY (office_id, id),
   FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
   FOREIGN KEY (office_id, actor_user_id)
-    REFERENCES office_memberships(office_id, user_id) ON DELETE SET NULL
+    REFERENCES office_memberships(office_id, user_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS idx_properties_office_status
