@@ -16,6 +16,9 @@ interface TelegramUpdate {
   };
 }
 
+const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
+const TELEGRAM_TIMEOUT_MS = 8_000;
+
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store"
@@ -32,7 +35,15 @@ function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof value !== "object" || value === null) return false;
   const message = (value as TelegramUpdate).message;
   if (message === undefined) return true;
-  return typeof message === "object" && message !== null;
+  if (typeof message !== "object" || message === null) return false;
+
+  const candidate = message as TelegramUpdate["message"];
+  if (candidate?.text !== undefined && typeof candidate.text !== "string") return false;
+  if (candidate?.chat !== undefined) {
+    if (typeof candidate.chat !== "object" || candidate.chat === null) return false;
+    if (candidate.chat.id !== undefined && typeof candidate.chat.id !== "number") return false;
+  }
+  return true;
 }
 
 function commandReply(text: string): string {
@@ -70,13 +81,18 @@ async function sendTelegramMessage(
   const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text })
+    body: JSON.stringify({ chat_id: chatId, text }),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
   });
 
   return response.ok;
 }
 
 async function handleTelegramWebhook(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
+
   const configuredSecret = env.TELEGRAM_WEBHOOK_SECRET;
   const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token");
 
@@ -84,17 +100,35 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     return json({ error: "Unauthorized" }, 401);
   }
 
-  if (request.method !== "POST") {
-    return json({ error: "Method not allowed" }, 405);
-  }
-
   if (!env.TELEGRAM_BOT_TOKEN) {
     return json({ error: "Telegram bot is not configured" }, 503);
   }
 
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declaredLength = Number(contentLength);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      return json({ error: "Invalid content length" }, 400);
+    }
+    if (declaredLength > MAX_WEBHOOK_BODY_BYTES) {
+      return json({ error: "Payload too large" }, 413);
+    }
+  }
+
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return json({ error: "Unable to read request body" }, 400);
+  }
+
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_WEBHOOK_BODY_BYTES) {
+    return json({ error: "Payload too large" }, 413);
+  }
+
   let update: unknown;
   try {
-    update = await request.json();
+    update = JSON.parse(rawBody);
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
@@ -107,7 +141,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const chatId = message?.chat?.id;
   const text = message?.text;
 
-  if (typeof chatId !== "number" || typeof text !== "string") {
+  if (typeof chatId !== "number" || !Number.isSafeInteger(chatId) || typeof text !== "string") {
     return json({ ok: true, ignored: true });
   }
 
@@ -119,7 +153,6 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     );
 
     if (!sent) {
-      // Avoid returning Telegram's response body: it may contain operational details.
       return json({ error: "Telegram delivery failed" }, 502);
     }
   } catch {
