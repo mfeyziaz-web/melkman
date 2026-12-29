@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCustomerRequirement, listCustomerRequirements, validateCustomerRequirement } from "../src/customer-requirement-service.ts";
+import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, validateCustomerRequirement } from "../src/customer-requirement-service.ts";
 
 const valid = {
   dealType: "sale",
@@ -90,4 +90,26 @@ test("lists structured requirement criteria without returning encrypted notes", 
   assert.deepEqual(result.rows[0]?.property_types, ["apartment"]);
   assert.ok(!("notes_ciphertext" in (result.rows[0] ?? {})));
   assert.match(db.calls[1].sql, /r\.office_id = \?1 AND r\.customer_id = \?2/);
+});
+
+
+test("updates a requirement atomically within one office and audits the change", async () => {
+  const db = mockDb({ user_id: "u1", role: "admin", status: "active" });
+  const result = await updateCustomerRequirement(db, "office-a", 123, "req-a", valid);
+  assert.equal(result.ok, true);
+  assert.equal(db.calls.length, 3);
+  assert.match(db.calls[1].sql, /WHERE office_id = \\?12 AND id = \\?13 AND EXISTS/);
+  assert.deepEqual(db.calls[1].values.slice(-2), ["office-a", "req-a"]);
+  assert.match(db.calls[2].sql, /customer_requirement\\.updated/);
+});
+
+test("rejects invalid updates and denies finance/read-only members", async () => {
+  const invalidDb = mockDb({ user_id: "u1", role: "owner", status: "active" });
+  assert.equal((await updateCustomerRequirement(invalidDb, "office-a", 123, "req-a", { ...valid, areaMinSqm: 200 })).ok, false);
+  assert.equal(invalidDb.calls.length, 1);
+  for (const role of ["finance", "read_only"]) {
+    const db = mockDb({ user_id: "u1", role, status: "active" });
+    assert.equal((await updateCustomerRequirement(db, "office-a", 123, "req-a", valid)).ok, false);
+    assert.equal(db.calls.length, 1);
+  }
 });
