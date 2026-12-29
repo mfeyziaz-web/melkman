@@ -1,3 +1,4 @@
+import { canChangeMemberRole, canInviteRole } from "./access-policy.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
@@ -80,9 +81,7 @@ async function listOffices(db: D1Database, telegramUserId: number): Promise<stri
 async function inviteMember(db: D1Database, actorId: number, officeId: string, targetId: number, role: Role): Promise<string> {
   const actor = await getMembership(db, officeId, actorId);
   if (!actor || actor.status !== "active" || !["owner", "admin"].includes(actor.role)) return "اجازهٔ دعوت عضو به این دفتر را ندارید.";
-  if (role === "owner" || (actor.role === "admin" && !["agent", "read_only"].includes(role))) {
-    return "نقش درخواستی برای سطح دسترسی شما مجاز نیست.";
-  }
+  if (!canInviteRole(actor, role)) return "نقش درخواستی برای سطح دسترسی شما مجاز نیست.";
   if (actorId === targetId) return "نمی‌توانید خودتان را دعوت کنید.";
   const now = new Date().toISOString();
   const targetUserId = (await getUserId(db, targetId)) ?? `tg_${targetId}`;
@@ -116,11 +115,9 @@ async function acceptInvite(db: D1Database, telegramUserId: number, officeId: st
   return "عضویت شما در دفتر فعال شد.";
 }
 async function changeRole(db: D1Database, actorId: number, officeId: string, targetId: number, role: Role): Promise<string> {
-  if (role === "owner") return "انتقال نقش مالک از این دستور پشتیبانی نمی‌شود.";
   const actor = await getMembership(db, officeId, actorId);
-  if (!actor || actor.status !== "active" || actor.role !== "owner") return "فقط مالک فعال دفتر می‌تواند نقش اعضا را تغییر دهد.";
   const target = await getMembership(db, officeId, targetId);
-  if (!target || target.status !== "active" || target.role === "owner") return "عضو هدف پیدا نشد یا تغییر نقش او مجاز نیست.";
+  if (!canChangeMemberRole(actor, target, role)) return "تغییر نقش با این سطح دسترسی مجاز نیست.";
   const now = new Date().toISOString();
   await db.batch([
     db.prepare("UPDATE office_memberships SET role = ?1 WHERE office_id = ?2 AND user_id = ?3 AND status = 'active' AND role <> 'owner'")
