@@ -35,7 +35,7 @@ function canWriteOfficeProperty(member: MembershipRow | null): boolean {
 }
 
 export function validatePropertyInput(input: PropertyInput): string | null {
-  if (!/^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u.test(input.propertyCode.trim())) return "کد ملک باید ۱ تا ۴۰ نویسه و بدون فاصله باشد.";
   if (!DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
   if (!PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
   if (input.areaSqm !== undefined && input.areaSqm !== null && (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
@@ -94,7 +94,7 @@ export async function updatePropertyStatus(
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   if (!PROPERTY_STATUSES.includes(status)) return { ok: false, message: "وضعیت ملک معتبر نیست." };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteProperty(member)) return { ok: false, message: "برای تغییر ملک دسترسی فعال و مجاز ندارید." };
+  if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای تغییر ملک دسترسی فعال و مجاز ندارید." };
   const now = new Date().toISOString();
   const result = await db.prepare(`UPDATE properties SET status = ?1, updated_at = ?2
     WHERE office_id = ?3 AND id = ?4`).bind(status, now, officeId, propertyId).run();
