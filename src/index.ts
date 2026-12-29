@@ -291,7 +291,7 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     )].join("\n\n");
   }
   if (command === "/matchproperties") {
-    const parts = argument.split(/\\s+/).filter(Boolean);
+    const parts = argument.split(/\s+/).filter(Boolean);
     const [officeId = "", requirementId = ""] = parts;
     if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(requirementId)) {
       return "نمونه: /matchproperties شناسه‌دفتر شناسه‌نیازمندی";
@@ -301,10 +301,10 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     if (!result.rows.length) return "ملک فعالی با نوع معاملهٔ موردنیاز پیدا نشد.";
     return ["بهترین تطبیق‌ها (امتیاز از ۱۰۰):", ...result.rows.map((row, i) =>
       `${i + 1}. ${row.propertyCode} — ${row.score}٪` +
-      `\\nمنطبق: ${row.matched.join("، ") || "هیچ مورد"}` +
-      `\\nنیازمند بررسی: ${row.unmatched.join("، ") || "هیچ مورد"}` +
-      `\\nشناسه: ${row.propertyId}`
-    )].join("\\n\\n");
+      `\nمنطبق: ${row.matched.join("، ") || "هیچ مورد"}` +
+      `\nنیازمند بررسی: ${row.unmatched.join("، ") || "هیچ مورد"}` +
+      `\nشناسه: ${row.propertyId}`
+    )].join("\n\n");
   }
   if (command === "/setpropertystatus") {
     const parts = argument.split(/\s+/).filter(Boolean);
