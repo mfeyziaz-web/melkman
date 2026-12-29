@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createEncryptedCustomerFields,
+  decryptCustomerField,
+  encryptCustomerField,
+  createPhoneLookupHmac
+} from "../src/customer-crypto.ts";
+
+const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
+const encryptionKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+const lookupKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+const keys = { encryptionKeyBase64Url: encryptionKey, phoneLookupKeyBase64Url: lookupKey };
+
+test("AES-GCM encrypts and decrypts customer fields with a versioned envelope", async () => {
+  const encrypted = await encryptCustomerField("مریم رضایی", "office-a", "name", encryptionKey);
+  assert.match(encrypted, /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  assert.equal(await decryptCustomerField(encrypted, "office-a", "name", encryptionKey), "مریم رضایی");
+});
+
+test("uses a fresh nonce so identical plaintext encrypts differently", async () => {
+  const a = await encryptCustomerField("same value", "office-a", "name", encryptionKey);
+  const b = await encryptCustomerField("same value", "office-a", "name", encryptionKey);
+  assert.notEqual(a, b);
+});
+
+test("authenticated context prevents cross-office and cross-field decryption", async () => {
+  const encrypted = await encryptCustomerField("secret", "office-a", "name", encryptionKey);
+  await assert.rejects(() => decryptCustomerField(encrypted, "office-b", "name", encryptionKey));
+  await assert.rejects(() => decryptCustomerField(encrypted, "office-a", "notes", encryptionKey));
+});
+
+test("rejects tampering, wrong keys, and malformed envelopes", async () => {
+  const encrypted = await encryptCustomerField("secret", "office-a", "name", encryptionKey);
+  const parts = encrypted.split(".");
+  parts[2] = parts[2]!.slice(0, -1) + (parts[2]!.endsWith("A") ? "B" : "A");
+  await assert.rejects(() => decryptCustomerField(parts.join("."), "office-a", "name", encryptionKey));
+  const otherKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  await assert.rejects(() => decryptCustomerField(encrypted, "office-a", "name", otherKey));
+  await assert.rejects(() => decryptCustomerField("bad-envelope", "office-a", "name", encryptionKey));
+});
+
+test("encrypts customer fields and creates a keyed phone lookup digest", async () => {
+  const fields = await createEncryptedCustomerFields({
+    name: "مریم رضایی", phone: "+989121234567", notes: "تماس عصر"
+  }, "office-a", keys);
+  assert.match(fields.nameCiphertext, /^v1\./);
+  assert.match(fields.phoneCiphertext ?? "", /^v1\./);
+  assert.match(fields.notesCiphertext ?? "", /^v1\./);
+  assert.match(fields.phoneLookupHmac ?? "", /^[a-f0-9]{64}$/);
+  assert.equal(await decryptCustomerField(fields.phoneCiphertext!, "office-a", "phone", encryptionKey), "+989121234567");
+});
+
+test("normalizes phone formatting but rejects malformed phone values", async () => {
+  const a = await createPhoneLookupHmac("+98 912-123-4567", lookupKey);
+  const b = await createPhoneLookupHmac("+989121234567", lookupKey);
+  assert.equal(a, b);
+  await assert.rejects(() => createPhoneLookupHmac("abc", lookupKey));
+});
+
+test("rejects weak or incorrectly sized keys", async () => {
+  await assert.rejects(() => encryptCustomerField("x", "office-a", "name", toBase64Url(new Uint8Array(16))));
+  await assert.rejects(() => createPhoneLookupHmac("+989121234567", toBase64Url(new Uint8Array(16))));
+});
