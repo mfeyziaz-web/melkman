@@ -41,7 +41,7 @@ test("rotation re-encrypts a bounded page, rotates phone HMAC, and scopes update
         }
       };
     },
-    batch: async statements => { updates = statements; return []; }
+    batch: async statements => { updates = statements; return statements.map(() => ({ meta: { changes: 1 } })); }
   };
   const result = await rotateCustomerEncryptionBatch(db, "office-a", null, ring, newLookupKey, { batchSize: 1 });
   assert.equal(result.processed, 1);
