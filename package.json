@@ -7,8 +7,9 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:access && npm run typecheck",
-    "test:access": "node --experimental-strip-types --test tests/access-policy.test.mjs"
+    "check": "npm run test:access && npm run test:property && npm run typecheck",
+    "test:access": "node --experimental-strip-types --test tests/access-policy.test.mjs",
+    "test:property": "node --experimental-strip-types --test tests/property-service.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
