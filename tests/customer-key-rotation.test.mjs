@@ -32,6 +32,9 @@ test("rotation re-encrypts a bounded page, rotates phone HMAC, and scopes update
     prepare(sql) {
       return {
         bind(...values) {
+          if (sql.includes("FROM users")) {
+            return { first: async () => ({ role: "admin", status: "active" }) };
+          }
           if (sql.startsWith("SELECT")) {
             selectSql = sql;
             selectBindings = values;
@@ -43,7 +46,7 @@ test("rotation re-encrypts a bounded page, rotates phone HMAC, and scopes update
     },
     batch: async statements => { updates = statements; return statements.map(() => ({ meta: { changes: 1 } })); }
   };
-  const result = await rotateCustomerEncryptionBatch(db, "office-a", null, ring, newLookupKey, { batchSize: 1 });
+  const result = await rotateCustomerEncryptionBatch(db, "office-a", 123456, null, ring, newLookupKey, { batchSize: 1 });
   assert.equal(result.processed, 1);
   assert.equal(result.nextCursor, "customer-001");
   assert.equal(result.done, false);
@@ -56,18 +59,37 @@ test("rotation re-encrypts a bounded page, rotates phone HMAC, and scopes update
   assert.equal(await decryptCustomerFieldWithKeyring(values[1], "office-a", "phone", ring), "+989121234567");
   assert.equal(await decryptCustomerFieldWithKeyring(values[3], "office-a", "notes", ring), "یادداشت");
   assert.equal(values[2], await createPhoneLookupHmac("+989121234567", newLookupKey));
+  assert.match(updates[0].sql, /phone_lookup_hmac/);
 });
 
 test("rotation returns done for an empty page without issuing writes", async () => {
   let writes = 0;
   const db = {
-    prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }),
+    prepare: sql => ({ bind: (...values) => sql.includes("FROM users")
+      ? { first: async () => ({ role: "owner", status: "active" }) }
+      : { all: async () => ({ results: [] }) } }),
     batch: async () => { writes++; return []; }
   };
   const key = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-  const result = await rotateCustomerEncryptionBatch(db, "office-a", "last-id", {
+  const result = await rotateCustomerEncryptionBatch(db, "office-a", 123456, "last-id", {
     activeKeyId: "active", keys: { active: key }
   }, key);
   assert.deepEqual(result, { processed: 0, nextCursor: null, done: true });
   assert.equal(writes, 0);
+});
+
+
+test("rotation rejects agents and inactive members before reading customer rows", async () => {
+  let customerReads = 0;
+  const db = {
+    prepare(sql) {
+      return { bind: () => sql.includes("FROM users")
+        ? { first: async () => ({ role: "agent", status: "active" }) }
+        : { all: async () => { customerReads++; return { results: [] }; } } };
+    }
+  };
+  const key = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  await assert.rejects(() => rotateCustomerEncryptionBatch(db, "office-a", 123456, null,
+    { activeKeyId: "active", keys: { active: key } }, key), /owner or admin/);
+  assert.equal(customerReads, 0);
 });
