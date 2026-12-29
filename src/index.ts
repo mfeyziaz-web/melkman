@@ -36,7 +36,7 @@ function isTelegramUpdate(value: unknown): value is TelegramUpdate {
 }
 
 function commandReply(text: string): string {
-  const command = text.trim().split(/\\s+/, 1)[0].split("@", 1)[0].toLowerCase();
+  const command = text.trim().split(/\s+/, 1)[0].split("@", 1)[0].toLowerCase();
 
   if (command === "/start") {
     return [
@@ -46,7 +46,7 @@ function commandReply(text: string): string {
       "برای شروع، در نسخه فعلی اتصال مدیر دفتر و ساخت اولین دفتر در حال آماده‌سازی است.",
       "",
       "راهنما: /help"
-    ].join("\\n");
+    ].join("\n");
   }
 
   if (command === "/help") {
@@ -56,7 +56,7 @@ function commandReply(text: string): string {
       "/help — نمایش راهنما",
       "",
       "امکانات مدیریت فایل، مشتری، پیگیری و اعضای دفتر به‌تدریج فعال می‌شوند."
-    ].join("\\n");
+    ].join("\n");
   }
 
   return "در حال حاضر فقط دستورهای /start و /help فعال هستند.";
