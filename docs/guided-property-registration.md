@@ -11,7 +11,7 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 3. User selects deal type and property type using inline buttons.
 4. Bot asks for neighborhood and area in plain language; validates input and offers «رد کردن» where optional.
 5. Bot asks for bedrooms, then the applicable price terms: sale price for sales, mortgage amount for full-mortgage deals, and both deposit (ودیعه) and monthly rent for rent deals. Each amount can be skipped independently. Numeric fields are validated and errors explain the expected format.
-6. Bot shows a review summary with «تأیید و ثبت», «اصلاح», and «لغو».
+6. Bot shows a review summary with «تأیید و ساخت پیش‌نویس», «ویرایش اطلاعات», and «لغو ثبت». The edit menu lets the user jump directly to a selected field; after the value is updated, the remaining dependent steps are re-collected before the review is shown again.
 7. After confirmation, the bot creates the property as a draft using the existing property service and generated property code. The generated database IDs remain internal.
 8. Bot asks for photos. Photos sent during this step are archived in the private Telegram channel and attached to the just-created property using the existing media service. No IDs or captions are required.
 9. User can finish the photo step. Returning from the photo step to edit the property is not yet implemented.
@@ -31,7 +31,7 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 
 ## Implementation status
 
-- Implemented: Persian guided flow, office access checks, resumable sessions, review/confirmation, draft creation, and Telegram photo archiving.
+- Implemented: Persian guided flow, office access checks, resumable sessions, field-level editing from the review screen, review/confirmation, draft creation, and Telegram photo archiving.
 - Implemented: rent deals collect and store deposit and monthly rent as separate values, with separate review lines and skip/back support.
 - Implemented: database-backed leased claims before photo archive copy in both the guided registration flow and legacy `/addphoto` command. Concurrent deliveries of the same source message share one active claim; completed records are reused, and failed archive calls release the claim for retry. Expired leases can be reclaimed after a Worker crash, and a worker whose lease has expired cannot finalize even if no replacement has claimed it yet. Unit tests cover concurrent claims, duplicate rejection, release/retry, lease recovery, successful finalization, and stale/expired-token rejection. Telegram does not provide an idempotency key for `sendPhoto`, so a crash after Telegram accepts the copy but before the database records completion can still cause a duplicate on lease recovery; this residual cannot be eliminated by local locking alone.
 - Follow-up: broader end-to-end Telegram handler tests and security hardening of the public webhook-registration bootstrap route.
