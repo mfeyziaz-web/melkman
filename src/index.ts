@@ -7,7 +7,7 @@ import { canAttachPropertyMedia, findPropertyMediaBySource, listPropertyMedia, c
 import { handleGuidedTelegramUpdate } from "./guided-telegram.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
-interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
+interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_WEBHOOK_SETUP_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; }; callback_query?: { id: string; data?: string; from: { id: number }; message?: { chat: { id: number }; message_id: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
@@ -475,7 +475,23 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
 }
 const TELEGRAM_WEBHOOK_URL = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook";
 
-async function registerTelegramWebhook(env: Env): Promise<Response> {
+function constantTimeSecretMatch(provided: string, expected: string): boolean {
+  const a = new TextEncoder().encode(provided);
+  const b = new TextEncoder().encode(expected);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) difference |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return difference === 0;
+}
+
+async function registerTelegramWebhook(request: Request, env: Env): Promise<Response> {
+  if (!env.TELEGRAM_WEBHOOK_SETUP_SECRET) {
+    return json({ error: "Webhook setup authentication is not configured" }, 503);
+  }
+  const suppliedSecret = request.headers.get("x-melkman-setup-secret") ?? "";
+  if (!constantTimeSecretMatch(suppliedSecret, env.TELEGRAM_WEBHOOK_SETUP_SECRET)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
     return json({ error: "Telegram is not configured" }, 503);
   }
@@ -524,7 +540,7 @@ export default {
     }
     if (url.pathname === "/telegram/register-webhook") {
       if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-      return registerTelegramWebhook(env);
+      return registerTelegramWebhook(request, env);
     }
     if (url.pathname === "/telegram/webhook") return handleTelegramWebhook(request, env);
     return json({ error: "Not found" }, 404);
