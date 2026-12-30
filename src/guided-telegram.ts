@@ -91,6 +91,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   if(action==="edit"&&session.step==="review"){
    const field=parts[3]??"";
+   if(!field)return {handled:true,chatId,callbackId:cb.id,text:"کدام بخش را می‌خواهید ویرایش کنید؟",keyboard:editKeyboard(session.callbackToken,session.draft.dealType)};
    const allowed=["deal_type","property_type","neighborhood","area_sqm","bedrooms","price","rent_monthly","description","review"];
    if(!allowed.includes(field)||(field==="rent_monthly"&&session.draft.dealType!=="rent"))return {handled:true,chatId,callbackId:cb.id,text:"این فیلد برای ویرایش معتبر نیست.",keyboard:reviewKeyboard(session.callbackToken)};
    if(field==="review")return {handled:true,chatId,callbackId:cb.id,text:guidedReviewText(session),keyboard:reviewKeyboard(session.callbackToken)};
