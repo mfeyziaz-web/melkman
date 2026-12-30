@@ -116,5 +116,37 @@ class SchemaTests(unittest.TestCase):
             )
 
 
+    def test_media_listing_index_covers_office_property_order(self):
+        indexes = {row[1] for row in self.db.execute("PRAGMA index_list('property_media')")}
+        self.assertIn("idx_property_media_office_property_position_created", indexes)
+
+    def test_active_property_matching_index_exists(self):
+        indexes = {row[1] for row in self.db.execute("PRAGMA index_list('properties')")}
+        self.assertIn("idx_properties_office_status_deal_updated", indexes)
+
+    def test_media_listing_query_uses_composite_index(self):
+        plan = self.db.execute(
+            """EXPLAIN QUERY PLAN
+               SELECT id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at
+               FROM property_media
+               WHERE office_id = ? AND property_id = ?
+               ORDER BY position ASC, created_at ASC""",
+            ("office-a", "property-a"),
+        ).fetchall()
+        self.assertTrue(any("idx_property_media_office_property_position_created" in str(row) for row in plan), plan)
+
+    def test_active_property_matching_query_uses_composite_index(self):
+        plan = self.db.execute(
+            """EXPLAIN QUERY PLAN
+               SELECT id, property_code, deal_type, property_type, area_sqm,
+                      neighborhood, bedrooms, price_total_irr, mortgage_irr, rent_monthly_irr
+               FROM properties
+               WHERE office_id = ? AND status = 'active' AND deal_type = ?
+               ORDER BY updated_at DESC LIMIT 200""",
+            ("office-a", "sale"),
+        ).fetchall()
+        self.assertTrue(any("idx_properties_office_status_deal_updated" in str(row) for row in plan), plan)
+
+
 if __name__ == "__main__":
     unittest.main()
