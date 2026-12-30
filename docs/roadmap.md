@@ -41,7 +41,7 @@
 - [ ] Add role-checked customer detail/decryption path; never expose PII in list/search outputs or logs.
 - [ ] Complete consent, retention, export, correction, and deletion procedures.
 - [ ] Add Telegram customer workflows only after all customer-data release gates pass.
-- [ ] Add private media archive using Telegram file IDs.
+- [x] Add office-scoped property media reference service and automated access tests.\n- [ ] Implement Telegram private-channel copy flow and persist returned file IDs only after archive confirmation.
 
 ## Phase 4 — Matching and listings
 - [x] Customer requirement capture and validation (office-scoped service, structured filters, and Telegram commands).
