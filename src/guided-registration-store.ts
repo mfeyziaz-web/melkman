@@ -36,16 +36,15 @@ export async function createGuidedSession(
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   const stored: StoredGuidedSession = { ...session, officeId, expiresAt, callbackToken };
-  await db.prepare(`INSERT INTO property_registration_sessions
+  await db.prepare(`DELETE FROM property_registration_sessions WHERE telegram_user_id = ?1 AND expires_at <= ?2`)
+    .bind(String(telegramUserId), now).run();
+  const inserted = await db.prepare(`INSERT INTO property_registration_sessions
       (telegram_user_id, office_id, callback_token, property_id, step, draft_json, created_at, updated_at, expires_at)
     VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?6, ?7)
-    ON CONFLICT(telegram_user_id) DO UPDATE SET
-      office_id = excluded.office_id, callback_token = excluded.callback_token,
-      property_id = NULL, step = excluded.step, draft_json = excluded.draft_json,
-      created_at = excluded.created_at, updated_at = excluded.updated_at, expires_at = excluded.expires_at`)
+    ON CONFLICT(telegram_user_id) DO NOTHING`)
     .bind(String(telegramUserId), officeId, callbackToken, session.step,
       JSON.stringify(session.draft), now, expiresAt).run();
-  return stored;
+  return inserted.meta.changes === 1 ? stored : null;
 }
 
 export async function loadGuidedSession(
@@ -74,14 +73,14 @@ export async function saveGuidedSession(
 ): Promise<boolean> {
   const now = new Date().toISOString();
   const result = await db.prepare(`UPDATE property_registration_sessions
-    SET step = ?1, draft_json = ?2, updated_at = ?3
-    WHERE telegram_user_id = ?4 AND office_id = ?5 AND callback_token = ?6 AND expires_at > ?3
+    SET step = ?1, draft_json = ?2, property_id = ?3, updated_at = ?4
+    WHERE telegram_user_id = ?5 AND office_id = ?6 AND callback_token = ?7 AND expires_at > ?4
       AND EXISTS (
         SELECT 1 FROM users u JOIN office_memberships m ON m.user_id = u.id
         WHERE u.telegram_user_id = ?4 AND m.office_id = ?5
           AND m.status = 'active' AND m.role IN ('owner', 'admin', 'agent')
       )`)
-    .bind(session.step, JSON.stringify(session.draft), now, String(telegramUserId),
+    .bind(session.step, JSON.stringify(session.draft), session.propertyId ?? null, now, String(telegramUserId),
       session.officeId, session.callbackToken).run();
   return result.meta.changes === 1;
 }
