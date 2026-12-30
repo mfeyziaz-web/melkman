@@ -46,7 +46,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     step = "price";
   } else if (session.step === "price") {
     if (value !== "رد کردن") {
-      const number = Number(value.replaceAll(",", "").replaceAll("٬", ""));
+      const number = Number(normalizedNumber(value));
       if (!Number.isSafeInteger(number) || number < 0) return { ok: false, message: "مبلغ را به ریال و به‌صورت عدد صحیح وارد کنید یا «رد کردن» را بزنید." };
       if (session.draft.dealType === "rent") draft.rentMonthlyIrr = number;
       else if (session.draft.dealType === "mortgage") draft.mortgageIrr = number;
