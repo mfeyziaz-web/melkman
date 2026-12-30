@@ -1,0 +1,109 @@
+import { advanceGuidedRegistration, guidedOptions, guidedReviewText, startGuidedRegistration, type GuidedSession } from "./guided-property-registration.ts";
+import { createGuidedSession, deleteGuidedSession, listWritableRegistrationOffices, loadGuidedSession, saveGuidedSession, type StoredGuidedSession } from "./guided-registration-store.ts";
+import { createProperty } from "./property-service.ts";
+import { copyTelegramPhotoToArchive } from "./telegram-media-archive.ts";
+import { registerPropertyMedia } from "./property-media-service.ts";
+
+interface GuidedEnv { DB: D1Database; TELEGRAM_BOT_TOKEN: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; }
+interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{file_id:string;width:number;height:number}>; from?:{id:number}; chat?:{id:number}; }
+interface TelegramCallback { id:string; data?:string; from:{id:number}; message?:{chat:{id:number};message_id:number}; }
+interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCallback; }
+type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
+type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; };
+const labels: Record<string,string> = { sale:"فروش",rent:"رهن و اجاره",mortgage:"رهن کامل",participation:"مشارکت",pre_sale:"پیش‌فروش",apartment:"آپارتمان",house:"خانه",land:"زمین",commercial:"تجاری",office:"اداری",industrial:"صنعتی",other:"سایر" };
+function keyboard(rows:Array<Array<{text:string;callback_data:string}>>):Keyboard{return {inline_keyboard:rows};}
+function optionKeyboard(step:GuidedSession["step"],token:string):Keyboard {
+  return keyboard(guidedOptions(step).map(x=>[{text:x.label,callback_data:"g:"+token+":"+x.value}]));
+}
+function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
+async function telegram(token:string,method:string,body:unknown):Promise<any>{
+  const r=await fetch("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw new Error("telegram api failed");
+  const j=await r.json() as {ok?:boolean;result?:unknown}; if(j.ok!==true)throw new Error("telegram api rejected"); return j.result;
+}
+function promptFor(session:GuidedSession):string {
+  const prompts:Record<GuidedSession["step"],string>={
+    deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
+    area_sqm:"متراژ ملک چند مترمربع است؟",bedrooms:"تعداد اتاق خواب را وارد کنید یا «رد کردن» را بفرستید.",
+    price:session.draft.dealType==="rent"?"اجاره ماهانه را به ریال وارد کنید یا «رد کردن» را بفرستید.":session.draft.dealType==="mortgage"?"مبلغ رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":"قیمت کل را به ریال وارد کنید یا «رد کردن» را بفرستید.",
+    description:"توضیحات ملک را بنویسید یا «رد کردن» را بفرستید.",review:guidedReviewText(session),photos:"پیش‌نویس ساخته شد. عکس‌های ملک را یکی‌یکی ارسال کنید. برای پایان، «اتمام عکس‌ها» را بفرستید.",
+  };return prompts[session.step];
+}
+function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
+  if(session.step==="deal_type"||session.step==="property_type")return optionKeyboard(session.step,session.callbackToken);
+  if(session.step==="review")return reviewKeyboard(session.callbackToken);
+  if(session.step==="photos")return keyboard([[{text:"اتمام عکس‌ها",callback_data:"g:"+session.callbackToken+":done"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  if(session.step==="bedrooms"||session.step==="price"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  return keyboard([[{text:"لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+}
+function propertyCode():string{return "MLK-"+new Date().toISOString().slice(0,10).replaceAll("-","")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();}
+function propertyInput(session:StoredGuidedSession){
+ const d=session.draft;
+ return {propertyCode:propertyCode(),dealType:d.dealType!,propertyType:d.propertyType!,areaSqm:d.areaSqm??null,bedrooms:d.bedrooms??null,
+   priceTotalIrr:d.priceIrr??null,mortgageIrr:d.mortgageIrr??null,rentMonthlyIrr:d.rentMonthlyIrr??null,neighborhood:d.neighborhood??null,description:d.description??null};
+}
+export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedEnv):Promise<Result>{
+ const msg=update.message, cb=update.callback_query;
+ if(cb){
+  const chatId=cb.message?.chat.id;if(typeof chatId!=="number"||typeof cb.data!=="string")return {handled:true,callbackId:cb.id};
+  if(cb.data.startsWith("o:")){
+   const officeId=cb.data.slice(2);const offices=await listWritableRegistrationOffices(env.DB,cb.from.id);
+   const office=offices.find(x=>x.id===officeId);
+   if(!office)return {handled:true,chatId,callbackId:cb.id,text:"این دفتر در دسترس نیست یا مجوز ثبت ندارید."};
+   const session=startGuidedRegistration(officeId);
+   const stored=await createGuidedSession(env.DB,cb.from.id,officeId,session);
+   if(!stored)return {handled:true,chatId,callbackId:cb.id,text:"جلسهٔ ثبت قبلی وجود دارد یا دسترسی تغییر کرده است. ابتدا آن را ادامه دهید یا لغو کنید."};
+   return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک در دفتر «"+office.name+"» شروع شد.\n"+promptFor(stored),keyboard:nextKeyboard(stored)};
+  }
+  if(!cb.data.startsWith("g:"))return {handled:false};
+  const parts=cb.data.split(":");const token=parts[1]??"",action=parts[2]??"";
+  const session=await loadGuidedSession(env.DB,cb.from.id,token);
+  if(!session)return {handled:true,chatId,callbackId:cb.id,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
+  if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
+  if(action==="yes"&&session.step==="review"){
+   const created=await createProperty(env.DB,session.officeId,cb.from.id,propertyInput(session));
+   if(!created.ok)return {handled:true,chatId,callbackId:cb.id,text:created.message};
+   session.propertyId=created.id;session.step="photos";
+   if(!await saveGuidedSession(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ساخته شد، اما ذخیرهٔ مرحلهٔ عکس ناموفق بود. شناسه ملک: "+created.id};
+   return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد. شناسه داخلی: "+created.id+"\n"+promptFor(session),keyboard:nextKeyboard(session)};
+  }
+  if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
+  if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="description")){
+   const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
+   Object.assign(session,advanced.session);await saveGuidedSession(env.DB,cb.from.id,session);
+   return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
+  }
+  if(session.step==="deal_type"||session.step==="property_type"){
+   const advanced=advanceGuidedRegistration(session,action);if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
+   Object.assign(session,advanced.session);await saveGuidedSession(env.DB,cb.from.id,session);
+   return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
+  }
+  return {handled:true,chatId,callbackId:cb.id,text:"این گزینه در مرحلهٔ فعلی معتبر نیست."};
+ }
+ if(!msg||typeof msg.from?.id!=="number"||typeof msg.chat?.id!=="number")return {handled:false};
+ const chatId=msg.chat.id,userId=msg.from.id;
+ const text=msg.text?.trim();
+ if(text==="ثبت ملک جدید"){
+  const offices=await listWritableRegistrationOffices(env.DB,userId);
+  if(!offices.length)return {handled:true,chatId,text:"برای ثبت ملک، ابتدا باید عضو فعال یک دفتر با دسترسی ثبت باشید."};
+  return {handled:true,chatId,text:"دفتر موردنظر را انتخاب کنید:",keyboard:keyboard(offices.map(o=>[{text:o.name,callback_data:"o:"+o.id}]))};
+ }
+ const session=await loadGuidedSession(env.DB,userId);
+ if(!session)return {handled:false};
+ if(session.step==="photos"&&Array.isArray(msg.photo)&&msg.photo.length&&session.propertyId){
+  if(!env.TELEGRAM_ARCHIVE_CHAT_ID)return {handled:true,chatId,text:"آرشیو خصوصی تنظیم نشده است؛ عکس ذخیره نشد."};
+  const archived=await copyTelegramPhotoToArchive(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_ARCHIVE_CHAT_ID,msg.photo);
+  if(!archived.ok)return {handled:true,chatId,text:archived.message};
+  const saved=await registerPropertyMedia(env.DB,session.officeId,userId,session.propertyId,{telegramFileId:archived.archived.fileId,mediaKind:"photo",archiveMessageId:archived.archived.archiveMessageId});
+  return {handled:true,chatId,text:saved.ok?"عکس ذخیره و به همین پرونده متصل شد. عکس بعدی را ارسال کنید.":"عکس در آرشیو است، اما اتصال به پرونده ناموفق بود؛ شناسه پیام آرشیو: "+archived.archived.archiveMessageId};
+ }
+ if(session.step==="photos"&&text==="اتمام عکس‌ها"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
+ if(!text)return {handled:true,chatId,text:"در این مرحله متن یا گزینهٔ مشخص‌شده را ارسال کنید."};
+ if(text==="/cancel"||text==="لغو"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک لغو شد."};}
+ const advanced=advanceGuidedRegistration(session,text);
+ if(!advanced.ok)return {handled:true,chatId,text:advanced.message,keyboard:nextKeyboard(session)};
+ Object.assign(session,advanced.session);
+ if(session.step==="review")return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
+ await saveGuidedSession(env.DB,userId,session);
+ return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
+}
