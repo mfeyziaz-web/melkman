@@ -102,7 +102,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
    if(!created.ok){session.step="review";const restored=await saveGuidedSession(env.DB,cb.from.id,session);return {handled:true,chatId,callbackId:cb.id,text:restored?created.message:"ساخت پیش‌نویس ناموفق بود و بازیابی مرحله هم ذخیره نشد؛ لطفاً از ادامهٔ ثبت خودداری کنید و به مدیر اطلاع دهید."};}
    session.propertyId=created.id;session.step="photos";
    if(!await saveGuidedSession(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ساخته شد، اما ذخیرهٔ مرحلهٔ عکس ناموفق بود. شناسه ملک: "+created.id};
-   return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد. شناسه داخلی: "+created.id+"\n"+promptFor(session),keyboard:nextKeyboard(session)};
+   return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد.\n"+promptFor(session),keyboard:nextKeyboard(session)};
   }
   if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
   if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")){
