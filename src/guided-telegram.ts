@@ -1,5 +1,5 @@
 import { advanceGuidedRegistration, guidedOptions, guidedReviewText, startGuidedRegistration, type GuidedSession } from "./guided-property-registration.ts";
-import { createGuidedSession, deleteGuidedSession, listWritableRegistrationOffices, loadGuidedSession, saveGuidedSession, type StoredGuidedSession } from "./guided-registration-store.ts";
+import { claimGuidedReview, createGuidedSession, deleteGuidedSession, listWritableRegistrationOffices, loadGuidedSession, saveGuidedSession, type StoredGuidedSession } from "./guided-registration-store.ts";
 import { createProperty } from "./property-service.ts";
 import { copyTelegramPhotoToArchive } from "./telegram-media-archive.ts";
 import { registerPropertyMedia } from "./property-media-service.ts";
@@ -61,8 +61,9 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   if(!session)return {handled:true,chatId,callbackId:cb.id,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
   if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
   if(action==="yes"&&session.step==="review"){
+   if(!await claimGuidedReview(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"این تأیید قبلاً پردازش شده یا جلسه تغییر کرده است."};
    const created=await createProperty(env.DB,session.officeId,cb.from.id,propertyInput(session));
-   if(!created.ok)return {handled:true,chatId,callbackId:cb.id,text:created.message};
+   if(!created.ok){session.step="review";await saveGuidedSession(env.DB,cb.from.id,session);return {handled:true,chatId,callbackId:cb.id,text:created.message};}
    session.propertyId=created.id;session.step="photos";
    if(!await saveGuidedSession(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ساخته شد، اما ذخیرهٔ مرحلهٔ عکس ناموفق بود. شناسه ملک: "+created.id};
    return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد. شناسه داخلی: "+created.id+"\n"+promptFor(session),keyboard:nextKeyboard(session)};
@@ -83,7 +84,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  if(!msg||typeof msg.from?.id!=="number"||typeof msg.chat?.id!=="number")return {handled:false};
  const chatId=msg.chat.id,userId=msg.from.id;
  const text=msg.text?.trim();
- if(text==="ثبت ملک جدید"){
+ if(text==="/start"||text==="ثبت ملک جدید"){
   const offices=await listWritableRegistrationOffices(env.DB,userId);
   if(!offices.length)return {handled:true,chatId,text:"برای ثبت ملک، ابتدا باید عضو فعال یک دفتر با دسترسی ثبت باشید."};
   return {handled:true,chatId,text:"دفتر موردنظر را انتخاب کنید:",keyboard:keyboard(offices.map(o=>[{text:o.name,callback_data:"o:"+o.id}]))};
