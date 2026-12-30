@@ -11,14 +11,14 @@ test("validates Telegram archive media references", () => {
   assert.notEqual(validatePropertyMediaInput({ ...valid, position: -1 }), null);
 });
 
-function dbFor(member, property = { id: "p1" }, changes = 1) {
+function dbFor(member, property = { id: "p1" }, changes = 1, sourceMedia = null) {
   const calls = [];
   return {
     calls,
     prepare(sql) {
       const statement = { values: [], bind(...values) { statement.values = values; calls.push({ sql, values }); return statement; } };
       if (sql.includes("FROM users u JOIN office_memberships")) statement.first = async () => member;
-      else if (sql.includes("source_chat_id")) statement.first = async () => null;
+      else if (sql.includes("source_chat_id")) statement.first = async () => sourceMedia;
       else if (sql.includes("SELECT id FROM properties")) statement.first = async () => property;
       else if (sql.includes("SELECT id, property_id")) statement.all = async () => ({ results: [] });
       else if (sql.startsWith("DELETE")) statement.run = async () => ({ meta: { changes } });
@@ -73,4 +73,11 @@ test("looks up an already attached source Telegram message within the same offic
   assert.equal(result, null);
   assert.deepEqual(db.calls[0].values, ["office-a", "p1", "123", 456]);
   assert.match(db.calls[0].sql, /source_chat_id = \?3 AND source_message_id = \?4/);
+});
+
+test("returns the existing media record when Telegram retries an already indexed source message", async () => {
+  const db = dbFor({ user_id: "u1", role: "agent", status: "active" }, { id: "p1" }, 0, { id: "media-existing" });
+  const result = await registerPropertyMedia(db, "office-a", 123, "p1", { ...valid, sourceChatId: 123, sourceMessageId: 456 });
+  assert.deepEqual(result, { ok: true, id: "media-existing" });
+  assert.ok(db.calls.some(call => call.sql.includes("INSERT OR IGNORE INTO property_media")));
 });
