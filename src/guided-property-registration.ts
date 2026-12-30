@@ -30,7 +30,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
   let step: GuidedStep;
   if (session.step === "deal_type") {
     if (!DEALS.includes(value as GuidedDealType)) return { ok: false, message: "لطفاً یکی از گزینه‌های نوع معامله را انتخاب کنید." };
-    draft.dealType = value as GuidedDealType; step = "property_type";
+    draft.dealType = value as GuidedDealType; delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; step = "property_type";
   } else if (session.step === "property_type") {
     if (!TYPES.includes(value as GuidedPropertyType)) return { ok: false, message: "لطفاً نوع ملک را از گزینه‌ها انتخاب کنید." };
     draft.propertyType = value as GuidedPropertyType; step = "neighborhood";
@@ -42,7 +42,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     if (!value || !Number.isFinite(number) || number <= 0 || number > 1000000) return { ok: false, message: "متراژ را به‌صورت عدد مثبت، مثل ۹۵، وارد کنید." };
     draft.areaSqm = number; step = "bedrooms";
   } else if (session.step === "bedrooms") {
-    if (value !== "رد کردن") { const number = Number(normalizedNumber(value)); if (!Number.isInteger(number) || number < 0 || number > 30) return { ok: false, message: "تعداد اتاق باید عددی بین صفر تا ۳۰ باشد یا «رد کردن» را بزنید." }; draft.bedrooms = number; }
+    if (value !== "رد کردن") { const number = Number(normalizedNumber(value)); if (!Number.isInteger(number) || number < 0 || number > 30) return { ok: false, message: "تعداد اتاق باید عددی بین صفر تا ۳۰ باشد یا «رد کردن» را بزنید." }; draft.bedrooms = number; } else delete draft.bedrooms;
     step = "price";
   } else if (session.step === "price") {
     if (value !== "رد کردن") {
@@ -51,11 +51,11 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
       if (session.draft.dealType === "rent") draft.rentMonthlyIrr = number;
       else if (session.draft.dealType === "mortgage") draft.mortgageIrr = number;
       else draft.priceIrr = number;
-    }
+    } else { delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; }
     step = "description";
   } else if (session.step === "description") {
     if (value.length > 3000) return { ok: false, message: "توضیحات حداکثر ۳۰۰۰ نویسه است." };
-    if (value) draft.description = value; step = "review";
+    if (value) draft.description = value; else delete draft.description; step = "review";
   } else { return { ok: false, message: "این مرحله ورودی متنی نمی‌پذیرد." }; }
   const prompts: Record<GuidedStep, string> = {
     deal_type: "نوع معامله را انتخاب کنید.", property_type: "نوع ملک را انتخاب کنید.", neighborhood: "نام محله را بنویسید.",
