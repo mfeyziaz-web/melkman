@@ -12,7 +12,7 @@ test("selects the highest-quality photo size", () => {
   assert.equal(selectLargestPhoto([]), null);
 });
 
-test("copies a photo to the private archive and returns confirmed identifiers", async () => {
+test("uploads a photo file_id to the private archive and returns confirmed identifiers", async () => {
   let request;
   const result = await copyTelegramPhotoToArchive("token", "-100123", 44, 8, photos, async (url, init) => {
     request = { url, body: JSON.parse(init.body) };
@@ -25,8 +25,7 @@ test("copies a photo to the private archive and returns confirmed identifiers", 
   assert.equal(result.archived.fileId, "archived-large");
   assert.equal(result.archived.archiveMessageId, "901");
   assert.equal(request.body.chat_id, "-100123");
-  assert.equal(request.body.from_chat_id, 44);
-  assert.equal(request.body.message_id, 8);
+  assert.equal(request.body.photo, "large");
 });
 
 test("does not return identifiers when Telegram rejects the copy", async () => {
