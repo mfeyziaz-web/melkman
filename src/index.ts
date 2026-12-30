@@ -508,7 +508,7 @@ async function registerTelegramWebhook(env: Env): Promise<Response> {
     if (!setResponse.ok) return json({ error: "Telegram registration unavailable" }, 502);
     const result = await setResponse.json() as { ok?: boolean };
     if (result.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
-    return json({ ok: true, configured: true, alreadyConfigured: existingUrl === TELEGRAM_WEBHOOK_URL });
+    return json({ ok: true, configured: true, alreadyConfigured: false });
   } catch {
     return json({ error: "Telegram registration unavailable" }, 502);
   }
