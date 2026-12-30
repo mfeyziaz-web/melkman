@@ -30,11 +30,21 @@ function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
   if(session.step==="bedrooms"||session.step==="price"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
   return keyboard([[{text:"لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
 }
-function propertyCode():string{return "MLK-"+new Date().toISOString().slice(0,10).replaceAll("-","")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();}
+function propertyCode(session:StoredGuidedSession):string{return "MLK-"+session.callbackToken.toUpperCase();}
 function propertyInput(session:StoredGuidedSession){
  const d=session.draft;
- return {propertyCode:propertyCode(),dealType:d.dealType!,propertyType:d.propertyType!,areaSqm:d.areaSqm??null,bedrooms:d.bedrooms??null,
+ return {propertyCode:propertyCode(session),dealType:d.dealType!,propertyType:d.propertyType!,areaSqm:d.areaSqm??null,bedrooms:d.bedrooms??null,
    priceTotalIrr:d.priceIrr??null,mortgageIrr:d.mortgageIrr??null,rentMonthlyIrr:d.rentMonthlyIrr??null,neighborhood:d.neighborhood??null,description:d.description??null};
+}
+async function recoverCreatedProperty(env:GuidedEnv,userId:number,session:StoredGuidedSession):Promise<"recovered"|"not-found"|"failed"> {
+ const row=await env.DB.prepare("SELECT id FROM properties WHERE office_id = ?1 AND property_code = ?2 LIMIT 1")
+  .bind(session.officeId,propertyCode(session)).first<{id:string}>();
+ if(row){
+  session.propertyId=row.id;session.step="photos";
+  return await saveGuidedSession(env.DB,userId,session)?"recovered":"failed";
+ }
+ session.step="review";
+ return await saveGuidedSession(env.DB,userId,session)?"not-found":"failed";
 }
 export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedEnv):Promise<Result>{
  const msg=update.message, cb=update.callback_query;
@@ -88,6 +98,11 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  }
  const session=await loadGuidedSession(env.DB,userId);
  if(!session)return {handled:false};
+ if(session.step==="photos"&&!session.propertyId){
+  const recovery=await recoverCreatedProperty(env,userId,session);
+  if(recovery==="failed")return {handled:true,chatId,text:"بازیابی پیش‌نویس ناموفق بود؛ عکس فعلاً ذخیره نمی‌شود."};
+  if(recovery==="not-found")return {handled:true,chatId,text:"ساخت پیش‌نویس کامل نشده است. لطفاً تأیید ساخت پیش‌نویس را دوباره بزنید.",keyboard:reviewKeyboard(session.callbackToken)};
+ }
  if(session.step==="photos"&&Array.isArray(msg.photo)&&msg.photo.length&&session.propertyId){
   if(!env.TELEGRAM_ARCHIVE_CHAT_ID)return {handled:true,chatId,text:"آرشیو خصوصی تنظیم نشده است؛ عکس ذخیره نشد."};
   const archived=await copyTelegramPhotoToArchive(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_ARCHIVE_CHAT_ID,msg.photo);
