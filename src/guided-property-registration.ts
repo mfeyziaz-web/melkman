@@ -57,7 +57,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     step = "description";
   } else if (session.step === "description") {
     if (value.length > 3000) return { ok: false, message: "توضیحات حداکثر ۳۰۰۰ نویسه است." };
-    if (value) draft.description = value; else delete draft.description; step = "review";
+    if (value && value !== "رد کردن") draft.description = value; else delete draft.description; step = "review";
   } else { return { ok: false, message: "این مرحله ورودی متنی نمی‌پذیرد." }; }
   const prompts: Record<GuidedStep, string> = {
     deal_type: "نوع معامله را انتخاب کنید.", property_type: "نوع ملک را انتخاب کنید.", neighborhood: "نام محله را بنویسید.",
