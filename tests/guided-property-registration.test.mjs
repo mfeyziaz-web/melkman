@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { startGuidedRegistration, advanceGuidedRegistration, guidedReviewText, isGuidedSessionExpired } from "../src/guided-property-registration.ts";
+test("guided registration advances through validated steps without exposing IDs", () => {
+  let s = startGuidedRegistration("office-internal-id", 1000);
+  const inputs = ["sale", "apartment", "سعادت‌آباد", "۹۵", "2", "50000000000", "نورگیر و پارکینگ"];
+  for (const input of inputs) { const result = advanceGuidedRegistration(s, input); assert.equal(result.ok, true); if (result.ok) s = result.session; }
+  assert.equal(s.step, "review"); assert.equal(s.draft.areaSqm, 95); assert.equal(s.draft.priceIrr, 50000000000);
+  assert.match(guidedReviewText(s), /سعادت‌آباد/); assert.doesNotMatch(guidedReviewText(s), /office-internal-id/);
+});
+test("invalid values do not advance or mutate session", () => {
+  const s = { ...startGuidedRegistration("office-1"), step: "area_sqm" as const, draft: { dealType: "sale" as const, propertyType: "apartment" as const, neighborhood: "ونک" } };
+  const result = advanceGuidedRegistration(s, "صفر"); assert.equal(result.ok, false); assert.equal(s.step, "area_sqm"); assert.equal(s.draft.areaSqm, undefined);
+});
+test("optional bedrooms and price can be skipped", () => {
+  let s = { ...startGuidedRegistration("office-1"), step: "bedrooms" as const, draft: { dealType: "rent" as const } };
+  const a = advanceGuidedRegistration(s, "رد کردن"); assert.equal(a.ok, true); if (a.ok) s = a.session;
+  const b = advanceGuidedRegistration(s, "رد کردن"); assert.equal(b.ok, true); if (b.ok) s = b.session;
+  assert.equal(s.step, "description"); assert.equal(s.draft.rentMonthlyIrr, undefined);
+});
+test("sessions expire after 24 hours", () => { const s = startGuidedRegistration("office-1", 1000); assert.equal(isGuidedSessionExpired(s, 1000 + 24 * 60 * 60 * 1000), true); });
