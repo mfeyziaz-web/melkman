@@ -208,17 +208,19 @@ export async function completeTelegramMediaIngest(
           SELECT 1 FROM telegram_media_ingest
           WHERE office_id = ?2 AND property_id = ?3 AND source_chat_id = ?9
             AND source_message_id = ?10 AND status = 'pending' AND lease_token = ?11
+            AND lease_expires_at > ?12
         )`)
         .bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
-          input.archiveMessageId, input.position ?? 0, now, String(sourceChatId), sourceMessageId, leaseToken),
+          input.archiveMessageId, input.position ?? 0, now, String(sourceChatId), sourceMessageId, leaseToken, now),
       db.prepare(`UPDATE telegram_media_ingest
         SET status = 'completed', lease_token = NULL, lease_expires_at = NULL,
             telegram_file_id = ?1, archive_message_id = ?2, updated_at = ?3
         WHERE office_id = ?4 AND property_id = ?5 AND source_chat_id = ?6
           AND source_message_id = ?7 AND status = 'pending' AND lease_token = ?8
+          AND lease_expires_at > ?10
           AND EXISTS (SELECT 1 FROM property_media WHERE id = ?9)`)
         .bind(input.telegramFileId, input.archiveMessageId, now, officeId, propertyId,
-          String(sourceChatId), sourceMessageId, leaseToken, id)
+          String(sourceChatId), sourceMessageId, leaseToken, id, now)
     ]);
     if ((results[0]?.meta?.changes ?? 0) === 1 && (results[1]?.meta?.changes ?? 0) === 1) return {ok:true,id};
     return {ok:false,message:"ثبت رسانه تأیید نشد؛ وضعیت آرشیو نیازمند بررسی است."};
