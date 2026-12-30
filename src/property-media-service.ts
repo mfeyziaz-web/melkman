@@ -145,6 +145,8 @@ export async function claimTelegramMediaIngest(
   db: D1Database, officeId: string, propertyId: string,
   sourceChatId: number, sourceMessageId: number, leaseMs = 120_000
 ): Promise<TelegramMediaClaim> {
+  const previouslyAttached = await findPropertyMediaBySource(db, officeId, propertyId, sourceChatId, sourceMessageId);
+  if (previouslyAttached) return { status: "completed", mediaId: previouslyAttached };
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const expires = new Date(nowMs + leaseMs).toISOString();
