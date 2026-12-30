@@ -5,7 +5,7 @@ export type EditRequirementParseResult =
   | { ok: false; message: string };
 
 export function parseEditRequirementArguments(argument: string): EditRequirementParseResult {
-  const match = argument.match(/^(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]*))?$/);
+  const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
   const officeId = match?.[1] ?? "";
   const requirementId = match?.[2] ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(requirementId)) {
