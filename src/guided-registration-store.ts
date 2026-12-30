@@ -35,7 +35,7 @@ export async function createGuidedSession(
   const callbackToken = newCallbackToken();
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  const stored: StoredGuidedSession = { ...session, officeId, expiresAt, callbackToken };
+  const stored: StoredGuidedSession = { ...session, officeId, expiresAt, callbackToken, updatedAt: now };
   await db.prepare(`DELETE FROM property_registration_sessions WHERE telegram_user_id = ?1 AND expires_at <= ?2`)
     .bind(String(telegramUserId), now).run();
   const inserted = await db.prepare(`INSERT INTO property_registration_sessions
