@@ -19,7 +19,7 @@ function promptFor(session:GuidedSession):string {
   const prompts:Record<GuidedSession["step"],string>={
     deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
     area_sqm:"متراژ ملک چند مترمربع است؟",bedrooms:"تعداد اتاق خواب را وارد کنید یا «رد کردن» را بفرستید.",
-    price:session.draft.dealType==="rent"?"اجاره ماهانه را به ریال وارد کنید یا «رد کردن» را بفرستید.":session.draft.dealType==="mortgage"?"مبلغ رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":"قیمت کل را به ریال وارد کنید یا «رد کردن» را بفرستید.",
+    price:session.draft.dealType==="rent"?"مبلغ ودیعه یا رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":session.draft.dealType==="mortgage"?"مبلغ رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":"قیمت کل را به ریال وارد کنید یا «رد کردن» را بفرستید.",rent_monthly:"اجاره ماهانه را به ریال وارد کنید یا «رد کردن» را بفرستید.",
     description:"توضیحات ملک را بنویسید یا «رد کردن» را بفرستید.",review:guidedReviewText(session),photos:"پیش‌نویس ساخته شد. عکس‌های ملک را یکی‌یکی ارسال کنید. برای پایان، «اتمام عکس‌ها» را بفرستید.",
   };return prompts[session.step];
 }
@@ -27,7 +27,7 @@ function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
   if(session.step==="deal_type"||session.step==="property_type")return optionKeyboard(session.step,session.callbackToken);
   if(session.step==="review")return reviewKeyboard(session.callbackToken);
   if(session.step==="photos")return keyboard([[{text:"اتمام عکس‌ها",callback_data:"g:"+session.callbackToken+":done"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  if(session.step==="bedrooms"||session.step==="price"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  if(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
   return keyboard([[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
 }
 function propertyCode(session:StoredGuidedSession):string{return "MLK-"+session.callbackToken.toUpperCase();}
