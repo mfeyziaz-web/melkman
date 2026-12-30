@@ -14,7 +14,7 @@ function keyboard(rows:Array<Array<{text:string;callback_data:string}>>):Keyboar
 function optionKeyboard(step:GuidedSession["step"],token:string):Keyboard {
   return keyboard(guidedOptions(step).map(x=>[{text:x.label,callback_data:"g:"+token+":"+x.value}]));
 }
-function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
+function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"بازگشت به توضیحات",callback_data:"g:"+token+":back"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
 function promptFor(session:GuidedSession):string {
   const prompts:Record<GuidedSession["step"],string>={
     deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
