@@ -29,7 +29,7 @@ function canRead(member: Membership | null): boolean {
   return member !== null && member.status === "active";
 }
 function canWrite(member: Membership | null): boolean {
-  return canRead(member) && (member.role === "owner" || member.role === "admin" || member.role === "agent");
+  return member !== null && member.status === "active" &&\n    (member.role === "owner" || member.role === "admin" || member.role === "agent");
 }
 export function validatePropertyMediaInput(input: PropertyMediaInput): string | null {
   if (!input.telegramFileId.trim() || input.telegramFileId.length > 512) return "شناسه فایل تلگرام معتبر نیست.";
