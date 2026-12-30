@@ -197,6 +197,6 @@ test("review edit menu omits monthly rent for non-rent deals", async () => {
   }, { ...env, DB: db });
 
   assert.equal(result.handled, true);
-  assert.ok(result.keyboard.inline_keyboard.flat().some(button => button.text === "ویرایش اطلاعات"));
+  assert.ok(result.keyboard.inline_keyboard.flat().some(button => button.text === "محله"));
   assert.equal(result.keyboard.inline_keyboard.flat().some(button => button.text === "اجاره ماهانه"), false);
 });
