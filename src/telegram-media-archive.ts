@@ -24,15 +24,10 @@ export function selectLargestPhoto(photos: TelegramPhotoSize[]): TelegramPhotoSi
 export async function copyTelegramPhotoToArchive(
   token: string,
   archiveChatId: string,
-  sourceChatId: number,
-  sourceMessageId: number,
   photos: TelegramPhotoSize[],
   fetchImpl: typeof fetch = fetch
 ): Promise<{ ok: true; archived: ArchivedTelegramPhoto } | { ok: false; message: string }> {
   if (!token || !archiveChatId.trim()) return { ok: false, message: "آرشیو خصوصی تلگرام پیکربندی نشده است." };
-  if (!Number.isSafeInteger(sourceChatId) || !Number.isSafeInteger(sourceMessageId) || sourceMessageId <= 0) {
-    return { ok: false, message: "شناسه پیام مبدأ معتبر نیست." };
-  }
   if (!selectLargestPhoto(photos)) return { ok: false, message: "تصویر معتبر دریافت نشد." };
 
   const response = await fetchImpl(`https://api.telegram.org/bot${token}/sendPhoto`, {
