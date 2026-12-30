@@ -52,3 +52,14 @@ Every business record must carry an office_id. All reads and writes must be scop
 6. Matching and follow-up automation.
 7. Media archive workflow.
 8. Authorized listing integrations and production hardening.
+
+
+## Production deployment gate
+
+- Production deployment is manual only through the GitHub Actions workflow `.github/workflows/deploy.yml`.
+- The operator must type `DEPLOY` when manually starting the workflow. Pushes and pull requests never deploy production.
+- Before running it, add a narrowly scoped Cloudflare API token as the GitHub Actions repository secret `CLOUDFLARE_API_TOKEN`. Do not paste the token into chat or commit it.
+- The workflow runs the full test suite and a Wrangler dry run before deployment.
+- The workflow targets only the Worker named `melkman-api` in this repository's `wrangler.jsonc` and binds the already-existing dedicated `melkman-db` D1 database. It does not create, migrate, or modify other projects' resources.
+- Telegram secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, and `TELEGRAM_ARCHIVE_CHAT_ID`) must be configured separately on the dedicated Worker before enabling the Telegram webhook. Never store them in GitHub workflow YAML or source code.
+- No deployment is triggered by adding this workflow. The first production deployment remains an explicit manual action.
