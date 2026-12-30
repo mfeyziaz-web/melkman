@@ -18,8 +18,8 @@ Send a photo directly to the bot with this exact caption:
 
 `/addphoto OFFICE_UUID PROPERTY_UUID`
 
-The bot checks that the sender is an active owner, admin, or agent in that office and that the property belongs to the same office. It then uses Telegram `copyMessage` to copy the photo to the private archive. D1 is updated only after Telegram confirms the copy and returns the archived photo file ID and message ID.
+The bot checks that the sender is an active owner, admin, or agent in that office and that the property belongs to the same office. It then uses Telegram `sendPhoto` with the received photo's file ID to create a copy in the private archive. Unlike `copyMessage`, `sendPhoto` returns the full message object, including the archived photo's file ID and message ID. D1 is updated only after Telegram confirms the upload.
 
 Only non-sensitive property photos are supported in this first release. Do not upload identity documents, personal records, access credentials, or photos containing sensitive personal information. Documents and videos are intentionally not enabled by this command.
 
-If Telegram copying succeeds but the D1 write fails, the bot reports the archive message ID so an administrator can reconcile the orphaned archive message. The bot does not silently claim that the media was attached to the property.
+If Telegram upload succeeds but the D1 write fails, the bot reports the archive message ID so an administrator can reconcile the orphaned archive message. The bot does not silently claim that the media was attached to the property.
