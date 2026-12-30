@@ -50,7 +50,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const msg=update.message, cb=update.callback_query;
  if(cb){
   const chatId=cb.message?.chat.id;if(typeof cb.from.id!=="number"||typeof chatId!=="number"||typeof cb.data!=="string")return {handled:true,callbackId:cb.id};
-  if(cb.message?.chat.type!=="private")return {handled:true,chatId,callbackId:cb.id,text:"ثبت هدایت‌شدهٔ ملک فقط در گفت‌وگوی خصوصی ربات قابل استفاده است."};
+  if(cb.message?.chat.type!=="private")return {handled:true,callbackId:cb.id};
   if(cb.data.startsWith("o:")){
    const officeId=cb.data.slice(2);const offices=await listWritableRegistrationOffices(env.DB,cb.from.id);
    const office=offices.find(x=>x.id===officeId);
