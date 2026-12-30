@@ -3,7 +3,9 @@
 CREATE TABLE IF NOT EXISTS property_registration_sessions (
   telegram_user_id TEXT PRIMARY KEY,
   office_id TEXT NOT NULL,
-  step TEXT NOT NULL CHECK (step IN (
+  callback_token TEXT NOT NULL UNIQUE,
+  property_id TEXT,
+  step NOT NULL CHECK (step IN (
     'deal_type', 'property_type', 'neighborhood', 'area_sqm',
     'bedrooms', 'price', 'description', 'photos', 'review'
   )),
@@ -11,7 +13,8 @@ CREATE TABLE IF NOT EXISTS property_registration_sessions (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE
+  FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
+  FOREIGN KEY (office_id, property_id) REFERENCES properties(office_id, id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS idx_property_registration_sessions_expiry
