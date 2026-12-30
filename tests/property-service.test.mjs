@@ -167,3 +167,44 @@ test("does not report success when the property update did not change a row", as
   assert.equal(result.ok, false);
   assert.match(result.message, /پیدا نشد/);
 });
+
+import { buildListingDraft, generateListingDraft } from "../src/property-service.ts";
+
+test("builds a Persian listing draft only from recorded property fields", () => {
+  const draft = buildListingDraft({
+    property_code: "A-12", deal_type: "rent", property_type: "apartment", status: "draft",
+    district: "منطقه ۲", neighborhood: "سعادت‌آباد", area_sqm: 90, building_age_years: 5,
+    floor_number: 3, total_floors: 6, bedrooms: 2, price_total_irr: null,
+    mortgage_irr: 5000000000, rent_monthly_irr: 25000000,
+    features_json: '["پارکینگ","آسانسور",12]', description: "نورگیر و خوش‌نقشه"
+  });
+  assert.match(draft, /آپارتمان برای رهن و اجاره/);
+  assert.match(draft, /۹۰|90/);
+  assert.match(draft, /پارکینگ، آسانسور/);
+  assert.doesNotMatch(draft, /12/);
+  assert.match(draft, /پیش‌نویس/);
+});
+
+test("generates listing drafts only for active office members and draft/active properties", async () => {
+  const row = {
+    property_code: "A-12", deal_type: "sale", property_type: "apartment", status: "active",
+    district: null, neighborhood: "ونک", area_sqm: 80, building_age_years: null,
+    floor_number: null, total_floors: null, bedrooms: 2, price_total_irr: 80000000000,
+    mortgage_irr: null, rent_monthly_irr: null, features_json: "[]", description: null
+  };
+  const makeDb = (member, property) => ({
+    prepare(sql) {
+      const statement = { bind() { return statement; } };
+      if (sql.includes("FROM users u JOIN office_memberships")) statement.first = async () => member;
+      else statement.first = async () => property;
+      return statement;
+    }
+  });
+  const result = await generateListingDraft(makeDb({ user_id: "u1", role: "read_only", status: "active" }, row), "office-a", 123, "p1");
+  assert.equal(result.ok, true);
+  if (result.ok) assert.match(result.text, /۸۰٬۰۰۰٬۰۰۰٬۰۰۰|80/);
+  const denied = await generateListingDraft(makeDb({ user_id: "u1", role: "agent", status: "suspended" }, row), "office-a", 123, "p1");
+  assert.equal(denied.ok, false);
+  const closed = await generateListingDraft(makeDb({ user_id: "u1", role: "agent", status: "active" }, { ...row, status: "sold" }), "office-a", 123, "p1");
+  assert.equal(closed.ok, false);
+});
