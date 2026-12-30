@@ -77,7 +77,7 @@ export async function saveGuidedSession(
     WHERE telegram_user_id = ?5 AND office_id = ?6 AND callback_token = ?7 AND expires_at > ?4
       AND EXISTS (
         SELECT 1 FROM users u JOIN office_memberships m ON m.user_id = u.id
-        WHERE u.telegram_user_id = ?4 AND m.office_id = ?5
+        WHERE u.telegram_user_id = ?5 AND m.office_id = ?6
           AND m.status = 'active' AND m.role IN ('owner', 'admin', 'agent')
       )`)
     .bind(session.step, JSON.stringify(session.draft), session.propertyId ?? null, now, String(telegramUserId),
@@ -91,5 +91,20 @@ export async function deleteGuidedSession(
   const result = await db.prepare(`DELETE FROM property_registration_sessions
     WHERE telegram_user_id = ?1 AND (?2 IS NULL OR callback_token = ?2)`)
     .bind(String(telegramUserId), callbackToken ?? null).run();
+  return result.meta.changes === 1;
+}
+
+export async function claimGuidedReview(db: D1Database, telegramUserId: number, session: StoredGuidedSession): Promise<boolean> {
+  const now = new Date().toISOString();
+  const result = await db.prepare(`UPDATE property_registration_sessions
+    SET step = 'photos', updated_at = ?1
+    WHERE telegram_user_id = ?2 AND office_id = ?3 AND callback_token = ?4
+      AND step = 'review' AND property_id IS NULL AND expires_at > ?1
+      AND EXISTS (
+        SELECT 1 FROM users u JOIN office_memberships m ON m.user_id = u.id
+        WHERE u.telegram_user_id = ?2 AND m.office_id = ?3
+          AND m.status = 'active' AND m.role IN ('owner', 'admin', 'agent')
+      )`)
+    .bind(now, String(telegramUserId), session.officeId, session.callbackToken).run();
   return result.meta.changes === 1;
 }
