@@ -72,7 +72,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     area_sqm: "متراژ ملک چند مترمربع است؟", bedrooms: "چند اتاق خواب دارد؟ (یا رد کردن)",
     price: session.draft.dealType === "rent" ? "مبلغ ودیعه یا رهن به ریال چقدر است؟ (یا رد کردن)" : session.draft.dealType === "mortgage" ? "مبلغ رهن به ریال چقدر است؟ (یا رد کردن)" : "قیمت کل به ریال چقدر است؟ (یا رد کردن)",
     rent_monthly: "اجاره ماهانه به ریال چقدر است؟ (یا رد کردن)",
-    description: "توضیحات تکمیلی را بنویسید یا رد کردن را ارسال کنید.", review: "اطلاعات آمادهٔ بررسی است.", photos: "عکس‌های ملک را ارسال کنید.",
+    description: "توضیحات تکمیلی را بنویسید یا رد کردن را ارسال کنید.", review: "اطلاعات آمادهٔ بررسی است.", creating: "پیش‌نویس در حال ساخته‌شدن است.", photos: "عکس‌های ملک را ارسال کنید.",
   };
   return { ok: true, session: { ...session, step, draft }, prompt: prompts[step] };
 }
