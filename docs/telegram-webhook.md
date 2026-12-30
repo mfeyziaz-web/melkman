@@ -19,7 +19,7 @@ The Worker route is:
 
 Telegram must send the secret in the `X-Telegram-Bot-Api-Secret-Token` header. Requests without the matching secret are rejected. The endpoint accepts JSON only through the request parser and limits the body to 64 KiB.
 
-The current starter bot handles text commands:
+The guided property registration flow now supports office selection, inline-button choices, a review/confirm step, and photo attachment to the confirmed draft. It also retains the legacy text commands. Webhook registration must include both message and callback-query updates.\n\nThe current starter bot handles text commands:
 
 - `/start`
 - `/help`
@@ -32,7 +32,7 @@ After the Worker has been deployed with both secrets, send a `POST` request to:
 
 `https://melkman-api.mfeyziaz-c21.workers.dev/telegram/register-webhook`
 
-This bootstrap route uses the existing Worker secrets at runtime; it does not require copying either secret into GitHub or a client request. It first checks Telegram's current webhook. If the exact MELKMAN URL is already configured, it returns an idempotent success. If a different non-empty webhook URL exists, it refuses to overwrite it. If no webhook exists, it registers only the fixed MELKMAN URL, permits message updates, and preserves pending updates.
+This bootstrap route uses the existing Worker secrets at runtime; it does not require copying either secret into GitHub or a client request. It first checks Telegram's current webhook. If the exact MELKMAN URL is already configured, it returns an idempotent success. If a different non-empty webhook URL exists, it refuses to overwrite it. If no webhook exists, it registers only the fixed MELKMAN URL, permits message and callback-query updates, and preserves pending updates.
 
 The route never returns or logs either secret. It is POST-only and cannot accept a caller-supplied webhook URL. Its only effect is setting the bot webhook to the fixed MELKMAN endpoint. A successful response confirms Telegram accepted the registration; verify the bot separately by sending it `/start`.
 
