@@ -194,7 +194,7 @@ export function buildListingDraft(row: ListingDraftRow): string {
   }
   if (row.description?.trim()) lines.push(row.description.trim());
   lines.push("پیش‌نویس؛ پیش از انتشار، اطلاعات و مجوز انتشار را بررسی کنید.");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 export async function generateListingDraft(
