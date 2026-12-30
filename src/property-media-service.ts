@@ -82,9 +82,14 @@ export async function registerPropertyMedia(
   if (!property) return { ok: false, message: "ملک در این دفتر پیدا نشد." };
   const id = crypto.randomUUID();
   try {
-    await db.prepare(`INSERT OR IGNORE INTO property_media
-      (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`)
+    const insertSql = input.sourceChatId === undefined
+      ? `INSERT INTO property_media
+          (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`
+      : `INSERT OR IGNORE INTO property_media
+          (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`;
+    await db.prepare(insertSql)
       .bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
         input.archiveMessageId, input.position ?? 0, new Date().toISOString(),
         input.sourceChatId === undefined ? null : String(input.sourceChatId), input.sourceMessageId ?? null).run();
@@ -93,6 +98,7 @@ export async function registerPropertyMedia(
         WHERE office_id = ?1 AND property_id = ?2 AND source_chat_id = ?3 AND source_message_id = ?4 LIMIT 1`)
         .bind(officeId, propertyId, String(input.sourceChatId), input.sourceMessageId).first<{id:string}>();
       if (existing) return { ok: true, id: existing.id };
+      return { ok: false, message: "ثبت رسانه تأیید نشد؛ لطفاً دوباره تلاش کنید." };
     }
     return { ok: true, id };
   } catch {
