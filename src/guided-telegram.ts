@@ -86,7 +86,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
    return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد. شناسه داخلی: "+created.id+"\n"+promptFor(session),keyboard:nextKeyboard(session)};
   }
   if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
-  if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="description")){
+  if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")){
    const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
    Object.assign(session,advanced.session);const saved=await saveGuidedSession(env.DB,cb.from.id,session);
    if(!saved)return {handled:true,chatId,callbackId:cb.id,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
