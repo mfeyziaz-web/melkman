@@ -44,3 +44,10 @@ test("guided registration can return one step without losing entered values", ()
   assert.equal(previous.draft.areaSqm, 120);
   assert.equal(goBackGuidedRegistration(startGuidedRegistration("office-1")), null);
 });
+
+test("skipping an edited optional field clears its previous value", () => {
+  const session = { ...startGuidedRegistration("office-1"), step: "price", draft: { dealType: "sale", priceIrr: 9000 } };
+  const result = advanceGuidedRegistration(session, "رد کردن");
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.session.draft.priceIrr, undefined);
+});
