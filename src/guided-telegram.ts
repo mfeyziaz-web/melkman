@@ -14,7 +14,13 @@ function keyboard(rows:Array<Array<{text:string;callback_data:string}>>):Keyboar
 function optionKeyboard(step:GuidedSession["step"],token:string):Keyboard {
   return keyboard(guidedOptions(step).map(x=>[{text:x.label,callback_data:"g:"+token+":"+x.value}]));
 }
-function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"بازگشت به توضیحات",callback_data:"g:"+token+":back"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
+function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"ویرایش اطلاعات",callback_data:"g:"+token+":edit"}],[{text:"بازگشت به توضیحات",callback_data:"g:"+token+":back"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
+function editKeyboard(token:string,dealType:GuidedSession["draft"]["dealType"]):Keyboard {
+ const fields:Array<[string,string]>=[["نوع معامله","deal_type"],["نوع ملک","property_type"],["محله","neighborhood"],["متراژ","area_sqm"],["اتاق خواب","bedrooms"],[dealType==="rent"?"ودیعه / رهن":"قیمت / رهن","price"]];
+ if(dealType==="rent")fields.push(["اجاره ماهانه","rent_monthly"]);
+ fields.push(["توضیحات","description"]);
+ return keyboard(fields.map(([label,field])=>[{text:label,callback_data:"g:"+token+":edit:"+field}]).concat([[{text:"بازگشت به خلاصه",callback_data:"g:"+token+":edit:review"}]]));
+}
 function promptFor(session:GuidedSession):string {
   const prompts:Record<GuidedSession["step"],string>={
     deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
@@ -82,6 +88,15 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
    if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,text:"بازیابی وضعیت ساخت پیش‌نویس ناموفق بود؛ لطفاً کمی بعد دوباره /start را بزنید."};
    if(recovery==="pending")return {handled:true,chatId,callbackId:cb.id,text:"ساخت پیش‌نویس هنوز در حال انجام است؛ کمی بعد دوباره بررسی کنید."};
    return {handled:true,chatId,callbackId:cb.id,text:recovery==="recovered"?"پیش‌نویس ساخته شد. عکس‌های ملک را ارسال کنید.":"ساخت قبلی کامل نشد؛ اطلاعات برای تأیید دوباره آماده است.",keyboard:recovery==="recovered"?nextKeyboard(session):reviewKeyboard(session.callbackToken)};
+  }
+  if(action==="edit"&&session.step==="review"){
+   const field=parts[3]??"";
+   const allowed=["deal_type","property_type","neighborhood","area_sqm","bedrooms","price","rent_monthly","description","review"];
+   if(!allowed.includes(field)||(field==="rent_monthly"&&session.draft.dealType!=="rent"))return {handled:true,chatId,callbackId:cb.id,text:"این فیلد برای ویرایش معتبر نیست.",keyboard:reviewKeyboard(session.callbackToken)};
+   if(field==="review")return {handled:true,chatId,callbackId:cb.id,text:guidedReviewText(session),keyboard:reviewKeyboard(session.callbackToken)};
+   session.step=field as StoredGuidedSession["step"];
+   const saved=await saveGuidedSession(env.DB,cb.from.id,session);
+   return {handled:true,chatId,callbackId:cb.id,text:saved?"ویرایش را انجام دهید.\\n"+promptFor(session):"ذخیرهٔ مرحلهٔ ویرایش ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
   }
   if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
   if(session.step==="photos"&&!session.propertyId){
