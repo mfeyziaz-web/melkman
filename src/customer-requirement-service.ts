@@ -192,7 +192,11 @@ export async function updateCustomerRequirement(
       db.prepare(`INSERT INTO audit_events
         (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
         SELECT ?1, ?2, ?3, 'customer_requirement.updated', 'customer_requirement', ?4, ?5, ?6
-        WHERE EXISTS (SELECT 1 FROM customer_requirements WHERE office_id = ?2 AND id = ?4)`)
+        WHERE EXISTS (
+          SELECT 1 FROM customer_requirements r
+          JOIN customers c ON c.office_id = r.office_id AND c.id = r.customer_id
+          WHERE r.office_id = ?2 AND r.id = ?4 AND c.status = 'active'
+        )`)
         .bind(crypto.randomUUID(), officeId, member.user_id, requirementId,
           JSON.stringify({ deal_type: input.dealType }), now)
     ]);
