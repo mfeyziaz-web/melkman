@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia } from "../src/property-media-service.ts";
+import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia, findPropertyMediaBySource } from "../src/property-media-service.ts";
 
 const valid = { telegramFileId: "AgAC_file", mediaKind: "photo", archiveMessageId: "901", position: 0 };
 test("validates Telegram archive media references", () => {
@@ -18,6 +18,7 @@ function dbFor(member, property = { id: "p1" }, changes = 1) {
     prepare(sql) {
       const statement = { values: [], bind(...values) { statement.values = values; calls.push({ sql, values }); return statement; } };
       if (sql.includes("FROM users u JOIN office_memberships")) statement.first = async () => member;
+      else if (sql.includes("source_chat_id")) statement.first = async () => null;
       else if (sql.includes("SELECT id FROM properties")) statement.first = async () => property;
       else if (sql.includes("SELECT id, property_id")) statement.all = async () => ({ results: [] });
       else if (sql.startsWith("DELETE")) statement.run = async () => ({ meta: { changes } });
@@ -58,4 +59,18 @@ test("preflights photo attachment permissions and office-scoped property ownersh
   assert.equal(await canAttachPropertyMedia(dbFor({ user_id: "u1", role: "agent", status: "active" }), "office-a", 123, "p1"), true);
   assert.equal(await canAttachPropertyMedia(dbFor({ user_id: "u1", role: "read_only", status: "active" }), "office-a", 123, "p1"), false);
   assert.equal(await canAttachPropertyMedia(dbFor({ user_id: "u1", role: "owner", status: "active" }, null), "office-a", 123, "missing"), false);
+});
+
+test("validates source Telegram message identifiers as a complete pair", () => {
+  assert.equal(validatePropertyMediaInput({ ...valid, sourceChatId: 123, sourceMessageId: 9 }), null);
+  assert.notEqual(validatePropertyMediaInput({ ...valid, sourceChatId: 123 }), null);
+  assert.notEqual(validatePropertyMediaInput({ ...valid, sourceChatId: 123, sourceMessageId: 0 }), null);
+});
+
+test("looks up an already attached source Telegram message within the same office and property", async () => {
+  const db = dbFor({ user_id: "u1", role: "agent", status: "active" });
+  const result = await findPropertyMediaBySource(db, "office-a", "p1", 123, 456);
+  assert.equal(result, null);
+  assert.deepEqual(db.calls[0].values, ["office-a", "p1", "123", 456]);
+  assert.match(db.calls[0].sql, /source_chat_id = \\?3 AND source_message_id = \\?4/);
 });
