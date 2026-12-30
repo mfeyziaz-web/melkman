@@ -86,16 +86,22 @@ export async function createProperty(
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
-    await db.prepare(`INSERT INTO properties
-      (id, office_id, property_code, deal_type, property_type, status, area_sqm, neighborhood, description, created_at, updated_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?8, ?9, ?9)`)
-      .bind(id, officeId, input.propertyCode.trim(), input.dealType, input.propertyType,
-        input.areaSqm ?? null, input.neighborhood?.trim() || null, input.description?.trim() || null, now).run();
-    await db.prepare(`INSERT INTO audit_events
-      (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-      VALUES (?1, ?2, ?3, 'property.created', 'property', ?4, ?5, ?6)`)
-      .bind(crypto.randomUUID(), officeId, member!.user_id, id,
-        JSON.stringify({ property_code: input.propertyCode.trim() }), now).run();
+    const results = await db.batch([
+      db.prepare(`INSERT INTO properties
+        (id, office_id, property_code, deal_type, property_type, status, area_sqm, neighborhood, description, created_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?8, ?9, ?9)`)
+        .bind(id, officeId, input.propertyCode.trim(), input.dealType, input.propertyType,
+          input.areaSqm ?? null, input.neighborhood?.trim() || null, input.description?.trim() || null, now),
+      db.prepare(`INSERT INTO audit_events
+        (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        SELECT ?1, ?2, ?3, 'property.created', 'property', ?4, ?5, ?6
+        WHERE EXISTS (SELECT 1 FROM properties WHERE office_id = ?2 AND id = ?4)`)
+        .bind(crypto.randomUUID(), officeId, member.user_id, id,
+          JSON.stringify({ property_code: input.propertyCode.trim() }), now)
+    ]);
+    if (results.some(result => result.meta.changes !== 1)) {
+      return { ok: false, message: "ثبت ملک و رویداد حسابرسی به‌صورت کامل انجام نشد." };
+    }
     return { ok: true, id };
   } catch {
     return { ok: false, message: "ثبت ملک انجام نشد؛ کد ملک ممکن است در این دفتر تکراری باشد." };
@@ -166,15 +172,22 @@ export async function updateProperty(
   }
   const now = new Date().toISOString();
   values.push(now, officeId, propertyId);
-  const result = await db.prepare(`UPDATE properties SET ${assignments.join(", ")}, updated_at = ?${values.length - 2}
-    WHERE office_id = ?${values.length - 1} AND id = ?${values.length}`)
-    .bind(...values).run();
-  if (!result.meta.changes) return { ok: false, message: "ملک در این دفتر پیدا نشد." };
-  await db.prepare(`INSERT INTO audit_events
-    (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-    VALUES (?1, ?2, ?3, 'property.updated', 'property', ?4, ?5, ?6)`)
-    .bind(crypto.randomUUID(), officeId, member!.user_id, propertyId, JSON.stringify(input), now).run();
-  return { ok: true };
+  const updateStatement = db.prepare(`UPDATE properties SET ${assignments.join(", ")}, updated_at = ?${values.length - 2}
+    WHERE office_id = ?${values.length - 1} AND id = ?${values.length}`).bind(...values);
+  try {
+    const results = await db.batch([
+      updateStatement,
+      db.prepare(`INSERT INTO audit_events
+        (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        SELECT ?1, ?2, ?3, 'property.updated', 'property', ?4, ?5, ?6
+        WHERE EXISTS (SELECT 1 FROM properties WHERE office_id = ?2 AND id = ?4)`)
+        .bind(crypto.randomUUID(), officeId, member.user_id, propertyId, JSON.stringify(input), now)
+    ]);
+    if (results.some(result => result.meta.changes !== 1)) return { ok: false, message: "ملک در این دفتر پیدا نشد یا ویرایش کامل نشد." };
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "ویرایش ملک انجام نشد؛ مقادیر و کد ملک را بررسی کنید." };
+  }
 }
 
 export async function updatePropertyStatus(
@@ -184,12 +197,19 @@ export async function updatePropertyStatus(
   const member = await membershipFor(db, officeId, telegramUserId);
   if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای تغییر ملک دسترسی فعال و مجاز ندارید." };
   const now = new Date().toISOString();
-  const result = await db.prepare(`UPDATE properties SET status = ?1, updated_at = ?2
-    WHERE office_id = ?3 AND id = ?4`).bind(status, now, officeId, propertyId).run();
-  if (!result.meta.changes) return { ok: false, message: "ملک در این دفتر پیدا نشد." };
-  await db.prepare(`INSERT INTO audit_events
-    (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-    VALUES (?1, ?2, ?3, 'property.status_changed', 'property', ?4, ?5, ?6)`)
-    .bind(crypto.randomUUID(), officeId, member!.user_id, propertyId, JSON.stringify({ status }), now).run();
-  return { ok: true };
+  try {
+    const results = await db.batch([
+      db.prepare(`UPDATE properties SET status = ?1, updated_at = ?2
+        WHERE office_id = ?3 AND id = ?4`).bind(status, now, officeId, propertyId),
+      db.prepare(`INSERT INTO audit_events
+        (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        SELECT ?1, ?2, ?3, 'property.status_changed', 'property', ?4, ?5, ?6
+        WHERE EXISTS (SELECT 1 FROM properties WHERE office_id = ?2 AND id = ?4)`)
+        .bind(crypto.randomUUID(), officeId, member.user_id, propertyId, JSON.stringify({ status }), now)
+    ]);
+    if (results.some(result => result.meta.changes !== 1)) return { ok: false, message: "ملک در این دفتر پیدا نشد یا تغییر وضعیت کامل نشد." };
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "تغییر وضعیت ملک انجام نشد." };
+  }
 }
