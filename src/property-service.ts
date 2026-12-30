@@ -152,6 +152,68 @@ export async function listProperties(
   return searchProperties(db, officeId, telegramUserId, { limit });
 }
 
+
+interface ListingDraftRow {
+  property_code: string; deal_type: DealType; property_type: PropertyType; status: PropertyStatus;
+  district: string | null; neighborhood: string | null; area_sqm: number | null;
+  building_age_years: number | null; floor_number: number | null; total_floors: number | null;
+  bedrooms: number | null; price_total_irr: number | null; mortgage_irr: number | null;
+  rent_monthly_irr: number | null; features_json: string; description: string | null;
+}
+const DEAL_LABELS: Record<DealType, string> = {
+  sale: "فروش", rent: "رهن و اجاره", mortgage: "رهن کامل",
+  participation: "مشارکت", pre_sale: "پیش‌فروش"
+};
+const PROPERTY_LABELS: Record<PropertyType, string> = {
+  apartment: "آپارتمان", house: "خانه", land: "زمین", commercial: "ملک تجاری",
+  office: "دفتر اداری", industrial: "ملک صنعتی", other: "ملک"
+};
+
+export function buildListingDraft(row: ListingDraftRow): string {
+  const lines = [`${PROPERTY_LABELS[row.property_type]} برای ${DEAL_LABELS[row.deal_type]}`];
+  const location = [row.district, row.neighborhood].filter(Boolean).join("، ");
+  if (location) lines.push(`موقعیت: ${location}`);
+  if (row.area_sqm !== null) lines.push(`متراژ: ${row.area_sqm} مترمربع`);
+  if (row.bedrooms !== null) lines.push(`تعداد اتاق: ${row.bedrooms}`);
+  if (row.building_age_years !== null) lines.push(`سن بنا: ${row.building_age_years} سال`);
+  if (row.floor_number !== null) lines.push(`طبقه: ${row.floor_number}${row.total_floors !== null ? ` از ${row.total_floors}` : ""}`);
+  if (row.deal_type === "rent") {
+    if (row.mortgage_irr !== null) lines.push(`رهن: ${row.mortgage_irr.toLocaleString("fa-IR")} ریال`);
+    if (row.rent_monthly_irr !== null) lines.push(`اجاره ماهانه: ${row.rent_monthly_irr.toLocaleString("fa-IR")} ریال`);
+  } else if (row.price_total_irr !== null) {
+    lines.push(`قیمت: ${row.price_total_irr.toLocaleString("fa-IR")} ریال`);
+  } else if (row.deal_type === "mortgage" && row.mortgage_irr !== null) {
+    lines.push(`مبلغ رهن: ${row.mortgage_irr.toLocaleString("fa-IR")} ریال`);
+  }
+  let features: unknown = [];
+  try { features = JSON.parse(row.features_json); } catch { features = []; }
+  if (Array.isArray(features)) {
+    const safeFeatures = features.filter((value): value is string =>
+      typeof value === "string" && value.trim().length > 0 && value.length <= 80).slice(0, 20);
+    if (safeFeatures.length) lines.push(`امکانات: ${safeFeatures.join("، ")}`);
+  }
+  if (row.description?.trim()) lines.push(row.description.trim());
+  lines.push("پیش‌نویس؛ پیش از انتشار، اطلاعات و مجوز انتشار را بررسی کنید.");
+  return lines.join("\\n");
+}
+
+export async function generateListingDraft(
+  db: D1Database, officeId: string, telegramUserId: number, propertyId: string
+): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const member = await membershipFor(db, officeId, telegramUserId);
+  if (!member || !canReadOfficeMember(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
+  const row = await db.prepare(`SELECT property_code, deal_type, property_type, status, district, neighborhood,
+      area_sqm, building_age_years, floor_number, total_floors, bedrooms, price_total_irr,
+      mortgage_irr, rent_monthly_irr, features_json, description
+    FROM properties WHERE office_id = ?1 AND id = ?2 LIMIT 1`)
+    .bind(officeId, propertyId).first<ListingDraftRow>();
+  if (!row) return { ok: false, message: "ملک در این دفتر پیدا نشد." };
+  if (row.status !== "draft" && row.status !== "active") {
+    return { ok: false, message: "برای ملک رزروشده، فروخته‌شده، اجاره‌رفته یا بایگانی‌شده پیش‌نویس آگهی ساخته نمی‌شود." };
+  }
+  return { ok: true, text: buildListingDraft(row) };
+}
+
 export async function updateProperty(
   db: D1Database, officeId: string, telegramUserId: number, propertyId: string, input: PropertyUpdateInput
 ): Promise<{ ok: true } | { ok: false; message: string }> {
