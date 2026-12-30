@@ -97,7 +97,7 @@ export async function deleteGuidedSession(
 export async function claimGuidedReview(db: D1Database, telegramUserId: number, session: StoredGuidedSession): Promise<boolean> {
   const now = new Date().toISOString();
   const result = await db.prepare(`UPDATE property_registration_sessions
-    SET step = 'photos', updated_at = ?1
+    SET step = 'creating', updated_at = ?1
     WHERE telegram_user_id = ?2 AND office_id = ?3 AND callback_token = ?4
       AND step = 'review' AND property_id IS NULL AND expires_at > ?1
       AND EXISTS (
