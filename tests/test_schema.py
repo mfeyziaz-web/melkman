@@ -172,6 +172,39 @@ class SchemaTests(unittest.TestCase):
         self.assertTrue(any("idx_properties_office_status_deal_updated" in str(row) for row in plan), plan)
 
 
+    def test_telegram_media_ingest_claim_is_unique_per_source_message_and_property(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        values = ("office-a", "property-a", "tg-100", 42, "pending", "lease-a",
+                  "2099-01-01T00:00:00Z", "now", "now")
+        self.db.execute("""INSERT INTO telegram_media_ingest
+            (office_id, property_id, source_chat_id, source_message_id, status,
+             lease_token, lease_expires_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", values)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO telegram_media_ingest
+                (office_id, property_id, source_chat_id, source_message_id, status,
+                 lease_token, lease_expires_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                ("office-a", "property-a", "tg-100", 42, "pending", "lease-b",
+                 "2099-01-01T00:00:00Z", "now", "now"))
+
+    def test_telegram_media_ingest_requires_valid_pending_or_completed_state(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO telegram_media_ingest
+                (office_id, property_id, source_chat_id, source_message_id, status,
+                 created_at, updated_at)
+                VALUES ('office-a', 'property-a', 'tg-100', 42, 'pending', 'now', 'now')""")
+
+    def test_telegram_media_ingest_rejects_cross_office_property(self):
+        self.insert_property("office-b", "property-b", "B-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO telegram_media_ingest
+                (office_id, property_id, source_chat_id, source_message_id, status,
+                 lease_token, lease_expires_at, created_at, updated_at)
+                VALUES ('office-a', 'property-b', 'tg-100', 42, 'pending',
+                        'lease-a', '2099-01-01T00:00:00Z', 'now', 'now')""")
+
     def test_guided_registration_session_accepts_creating_state(self):
         self.db.execute(
             """INSERT INTO property_registration_sessions
