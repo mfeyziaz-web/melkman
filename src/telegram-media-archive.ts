@@ -30,15 +30,20 @@ export async function copyTelegramPhotoToArchive(
   if (!token || !archiveChatId.trim()) return { ok: false, message: "آرشیو خصوصی تلگرام پیکربندی نشده است." };
   if (!selectLargestPhoto(photos)) return { ok: false, message: "تصویر معتبر دریافت نشد." };
 
-  const response = await fetchImpl(`https://api.telegram.org/bot${token}/sendPhoto`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      chat_id: archiveChatId,
-      photo: selectLargestPhoto(photos)!.file_id
-    }),
-    signal: AbortSignal.timeout(8_000)
-  });
+  let response: Response;
+  try {
+    response = await fetchImpl(`https://api.telegram.org/bot${token}/sendPhoto`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: archiveChatId,
+        photo: selectLargestPhoto(photos)!.file_id
+      }),
+      signal: AbortSignal.timeout(8_000)
+    });
+  } catch {
+    return { ok: false, message: "ارتباط با آرشیو تلگرام برقرار نشد؛ تصویر ذخیره نشد." };
+  }
   if (!response.ok) return { ok: false, message: "انتقال تصویر به آرشیو تلگرام ناموفق بود." };
   let payload: TelegramCopyResponse;
   try { payload = await response.json() as TelegramCopyResponse; }
