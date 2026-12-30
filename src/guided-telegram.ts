@@ -1,4 +1,4 @@
-import { advanceGuidedRegistration, guidedOptions, guidedReviewText, startGuidedRegistration, type GuidedSession } from "./guided-property-registration.ts";
+import { advanceGuidedRegistration, goBackGuidedRegistration, guidedOptions, guidedReviewText, startGuidedRegistration, type GuidedSession } from "./guided-property-registration.ts";
 import { claimGuidedReview, createGuidedSession, deleteGuidedSession, listWritableRegistrationOffices, loadGuidedSession, saveGuidedSession, type StoredGuidedSession } from "./guided-registration-store.ts";
 import { createProperty } from "./property-service.ts";
 import { copyTelegramPhotoToArchive } from "./telegram-media-archive.ts";
@@ -27,8 +27,8 @@ function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
   if(session.step==="deal_type"||session.step==="property_type")return optionKeyboard(session.step,session.callbackToken);
   if(session.step==="review")return reviewKeyboard(session.callbackToken);
   if(session.step==="photos")return keyboard([[{text:"اتمام عکس‌ها",callback_data:"g:"+session.callbackToken+":done"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  if(session.step==="bedrooms"||session.step==="price"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  return keyboard([[{text:"لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  if(session.step==="bedrooms"||session.step==="price"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  return keyboard([[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
 }
 function propertyCode(session:StoredGuidedSession):string{return "MLK-"+session.callbackToken.toUpperCase();}
 function propertyInput(session:StoredGuidedSession){
@@ -64,6 +64,18 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   const session=await loadGuidedSession(env.DB,cb.from.id,token);
   if(!session)return {handled:true,chatId,callbackId:cb.id,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
   if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
+  if(session.step==="photos"&&!session.propertyId){
+   const recovery=await recoverCreatedProperty(env,cb.from.id,session);
+   if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,text:"بازیابی پیش‌نویس ناموفق بود؛ لطفاً دوباره تلاش کنید."};
+   if(recovery==="recovered")return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس قبلی بازیابی شد. عکس‌های ملک را ارسال کنید.",keyboard:nextKeyboard(session)};
+  }
+  if(action==="back"){
+   const previous=goBackGuidedRegistration(session);
+   if(!previous)return {handled:true,chatId,callbackId:cb.id,text:"در این مرحله امکان بازگشت وجود ندارد."};
+   Object.assign(session,previous);
+   const saved=await saveGuidedSession(env.DB,cb.from.id,session);
+   return {handled:true,chatId,callbackId:cb.id,text:saved?promptFor(session):"ذخیرهٔ بازگشت ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
+  }
   if(action==="yes"&&session.step==="review"){
    if(!await claimGuidedReview(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"این تأیید قبلاً پردازش شده یا جلسه تغییر کرده است."};
    const created=await createProperty(env.DB,session.officeId,cb.from.id,propertyInput(session));
@@ -112,6 +124,13 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  }
  if(session.step==="photos"&&text==="اتمام عکس‌ها"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
  if(!text)return {handled:true,chatId,text:"در این مرحله متن یا گزینهٔ مشخص‌شده را ارسال کنید."};
+ if(text==="بازگشت"){
+  const previous=goBackGuidedRegistration(session);
+  if(!previous)return {handled:true,chatId,text:"در این مرحله امکان بازگشت وجود ندارد."};
+  Object.assign(session,previous);
+  const saved=await saveGuidedSession(env.DB,userId,session);
+  return {handled:true,chatId,text:saved?promptFor(session):"ذخیرهٔ بازگشت ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
+ }
  if(text==="/cancel"||text==="لغو"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک لغو شد."};}
  const advanced=advanceGuidedRegistration(session,text);
  if(!advanced.ok)return {handled:true,chatId,text:advanced.message,keyboard:nextKeyboard(session)};
