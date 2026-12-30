@@ -6,7 +6,7 @@ export type EditRequirementParseResult =
 
 export function parseEditRequirementArguments(argument: string): EditRequirementParseResult {
   const trimmed = argument.trim();
-  const match = trimmed.match(/^([0-9a-f-]{36})\\s+([0-9a-f-]{36})(?:\\s+([\\s\\S]*))?$/i);
+  const match = trimmed.match(/^([0-9a-f-]{36})\s+([0-9a-f-]{36})(?:\s+([\s\S]*))?$/i);
   const officeId = match?.[1] ?? "";
   const requirementId = match?.[2] ?? "";
   if (!match || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(requirementId)) {
