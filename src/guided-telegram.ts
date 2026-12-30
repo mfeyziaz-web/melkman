@@ -148,6 +148,13 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  }
  const session=await loadGuidedSession(env.DB,userId);
  if(!session)return {handled:false};
+ if(session.step==="creating"){
+  const recovery=await recoverCreatingProperty(env,userId,session);
+  if(recovery==="failed")return {handled:true,chatId,text:"بازیابی وضعیت ساخت پیش‌نویس ناموفق بود؛ لطفاً کمی بعد دوباره تلاش کنید."};
+  if(recovery==="pending")return {handled:true,chatId,text:"ساخت پیش‌نویس هنوز در حال انجام است؛ کمی بعد دوباره /start را بزنید."};
+  if(recovery==="reset")return {handled:true,chatId,text:"ساخت قبلی کامل نشد؛ اطلاعات برای تأیید دوباره آماده است.\\n"+promptFor(session),keyboard:reviewKeyboard(session.callbackToken)};
+  return {handled:true,chatId,text:"پیش‌نویس ساخته شد.\\n"+promptFor(session),keyboard:nextKeyboard(session)};
+ }
  if(session.step==="photos"&&!session.propertyId){
   const recovery=await recoverCreatedProperty(env,userId,session);
   if(recovery==="failed")return {handled:true,chatId,text:"بازیابی پیش‌نویس ناموفق بود؛ عکس فعلاً ذخیره نمی‌شود."};
