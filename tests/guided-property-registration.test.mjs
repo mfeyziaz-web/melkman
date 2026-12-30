@@ -19,3 +19,13 @@ test("optional bedrooms and price can be skipped", () => {
   assert.equal(s.step, "description"); assert.equal(s.draft.rentMonthlyIrr, undefined);
 });
 test("sessions expire after 24 hours", () => { const s = startGuidedRegistration("office-1", 1000); assert.equal(isGuidedSessionExpired(s, 1000 + 24 * 60 * 60 * 1000), true); });
+test("Persian and Arabic digits are normalized for bedrooms and price", () => {
+  let s = { ...startGuidedRegistration("office-1"), step: "bedrooms", draft: { dealType: "sale" } };
+  const bedrooms = advanceGuidedRegistration(s, "۲");
+  assert.equal(bedrooms.ok, true);
+  if (!bedrooms.ok) return;
+  assert.equal(bedrooms.session.draft.bedrooms, 2);
+  const price = advanceGuidedRegistration({ ...bedrooms.session, step: "price" }, "۵۰٬۰۰۰٬۰۰۰");
+  assert.equal(price.ok, true);
+  if (price.ok) assert.equal(price.session.draft.priceIrr, 50000000);
+});
