@@ -1,7 +1,7 @@
 import type { GuidedSession } from "./guided-property-registration.ts";
 
 export interface WritableOffice { id: string; name: string; }
-export interface StoredGuidedSession extends GuidedSession { callbackToken: string; propertyId?: string; }
+export interface StoredGuidedSession extends GuidedSession { callbackToken: string; propertyId?: string; updatedAt: string; }
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 function newCallbackToken(): string {
