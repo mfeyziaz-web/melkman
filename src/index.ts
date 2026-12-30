@@ -487,11 +487,11 @@ async function registerTelegramWebhook(env: Env): Promise<Response> {
     const info = await infoResponse.json() as { ok?: boolean; result?: { url?: string } };
     if (info.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
     const existingUrl = info.result?.url ?? "";
-    if (existingUrl !== "" && existingUrl !== TELEGRAM_WEBHOOK_URL) {
-      return json({ error: "A different webhook is already configured" }, 409);
-    }
     if (existingUrl === TELEGRAM_WEBHOOK_URL) {
       return json({ ok: true, configured: true, alreadyConfigured: true });
+    }
+    if (existingUrl !== "") {
+      return json({ error: "A different webhook is already configured" }, 409);
     }
 
     const setResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`, {
