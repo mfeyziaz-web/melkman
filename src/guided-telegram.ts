@@ -2,7 +2,7 @@ import { advanceGuidedRegistration, goBackGuidedRegistration, guidedOptions, gui
 import { claimGuidedReview, createGuidedSession, deleteGuidedSession, listWritableRegistrationOffices, loadGuidedSession, saveGuidedSession, type StoredGuidedSession } from "./guided-registration-store.ts";
 import { createProperty } from "./property-service.ts";
 import { copyTelegramPhotoToArchive } from "./telegram-media-archive.ts";
-import { findPropertyMediaBySource, registerPropertyMedia } from "./property-media-service.ts";
+import { claimTelegramMediaIngest, releaseTelegramMediaIngest, completeTelegramMediaIngest } from "./property-media-service.ts";
 
 interface GuidedEnv { DB: D1Database; TELEGRAM_BOT_TOKEN: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; }
 interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{file_id:string;width:number;height:number}>; from?:{id?:number}; chat?:{id?:number;type?:string}; }
@@ -155,14 +155,19 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  }
  if(session.step==="photos"&&Array.isArray(msg.photo)&&msg.photo.length&&session.propertyId){
   if(!env.TELEGRAM_ARCHIVE_CHAT_ID)return {handled:true,chatId,text:"آرشیو خصوصی تنظیم نشده است؛ عکس ذخیره نشد."};
-  if(typeof msg.message_id==="number"){
-   const existing=await findPropertyMediaBySource(env.DB,session.officeId,session.propertyId,chatId,msg.message_id);
-   if(existing)return {handled:true,chatId,text:"این عکس قبلاً ثبت شده است؛ عکس بعدی را ارسال کنید."};
-  }
+  if(typeof msg.message_id!=="number")return {handled:true,chatId,text:"شناسه پیام عکس معتبر نیست؛ لطفاً عکس را دوباره ارسال کنید."};
+  const claim=await claimTelegramMediaIngest(env.DB,session.officeId,session.propertyId,chatId,msg.message_id);
+  if(claim.status==="completed")return {handled:true,chatId,text:"این عکس قبلاً ثبت شده است؛ عکس بعدی را ارسال کنید."};
+  if(claim.status==="busy")return {handled:true,chatId,text:"این عکس در حال پردازش است؛ کمی بعد دوباره بررسی کنید."};
   const archived=await copyTelegramPhotoToArchive(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_ARCHIVE_CHAT_ID,msg.photo);
-  if(!archived.ok)return {handled:true,chatId,text:archived.message};
-  const saved=await registerPropertyMedia(env.DB,session.officeId,userId,session.propertyId,{telegramFileId:archived.archived.fileId,mediaKind:"photo",archiveMessageId:archived.archived.archiveMessageId,...(typeof msg.message_id==="number"?{sourceChatId:chatId,sourceMessageId:msg.message_id}:{})});
-  return {handled:true,chatId,text:saved.ok?"عکس ذخیره و به همین پرونده متصل شد. عکس بعدی را ارسال کنید.":"عکس در آرشیو است، اما اتصال به پرونده ناموفق بود؛ شناسه پیام آرشیو: "+archived.archived.archiveMessageId};
+  if(!archived.ok){
+   await releaseTelegramMediaIngest(env.DB,session.officeId,session.propertyId,chatId,msg.message_id,claim.leaseToken);
+   return {handled:true,chatId,text:archived.message};
+  }
+  const saved=await completeTelegramMediaIngest(env.DB,session.officeId,session.propertyId,userId,chatId,msg.message_id,claim.leaseToken,{
+   telegramFileId:archived.archived.fileId,mediaKind:"photo",archiveMessageId:archived.archived.archiveMessageId
+  });
+  return {handled:true,chatId,text:saved.ok?"عکس ذخیره و به همین پرونده متصل شد. عکس بعدی را ارسال کنید.":"عکس به آرشیو منتقل شد، اما ثبت نهایی ناموفق بود. لطفاً عکس را دوباره ارسال نکنید تا مدیر وضعیت را بررسی کند."};
  }
  if(session.step==="photos"&&text==="اتمام عکس‌ها"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
  if(!text)return {handled:true,chatId,text:"در این مرحله متن یا گزینهٔ مشخص‌شده را ارسال کنید."};
