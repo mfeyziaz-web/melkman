@@ -33,7 +33,8 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 
 - Implemented: Persian guided flow, office access checks, resumable sessions, review/confirmation, draft creation, and Telegram photo archiving.
 - Implemented: rent deals collect and store deposit and monthly rent as separate values, with separate review lines and skip/back support.
-- Follow-up: broader end-to-end Telegram handler tests, duplicate archive-copy race mitigation, and security hardening of the public webhook-registration bootstrap route.
+- Implemented: database-backed leased claims before legacy `/addphoto` archive copy. Concurrent deliveries of the same source message now share one active claim; completed records are reused, and failed archive calls release the claim for retry. An expired lease can be reclaimed after a Worker crash. Telegram does not provide an idempotency key for `sendPhoto`, so a crash after Telegram accepts the copy but before the database records completion can still cause a duplicate on lease recovery; this residual cannot be eliminated by local locking alone.
+- Follow-up: broader end-to-end Telegram handler tests and security hardening of the public webhook-registration bootstrap route.
 
 ## Implementation plan
 
