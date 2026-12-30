@@ -221,7 +221,7 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
     return result.ok ? result.text : result.message;
   }
   if (command === "/propertyphotos") {
-    const parts = argument.split(/\\s+/).filter(Boolean);
+    const parts = argument.split(/\s+/).filter(Boolean);
     const [officeId = "", propertyId = ""] = parts;
     if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) return "نمونه: /propertyphotos شناسه‌دفتر شناسه‌ملک";
     const result = await listPropertyMedia(db, officeId, telegramUserId, propertyId);
