@@ -20,7 +20,7 @@ function promptFor(session:GuidedSession):string {
     deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
     area_sqm:"متراژ ملک چند مترمربع است؟",bedrooms:"تعداد اتاق خواب را وارد کنید یا «رد کردن» را بفرستید.",
     price:session.draft.dealType==="rent"?"مبلغ ودیعه یا رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":session.draft.dealType==="mortgage"?"مبلغ رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":"قیمت کل را به ریال وارد کنید یا «رد کردن» را بفرستید.",rent_monthly:"اجاره ماهانه را به ریال وارد کنید یا «رد کردن» را بفرستید.",
-    description:"توضیحات ملک را بنویسید یا «رد کردن» را بفرستید.",review:guidedReviewText(session),photos:"پیش‌نویس ساخته شد. عکس‌های ملک را یکی‌یکی ارسال کنید. برای پایان، «اتمام عکس‌ها» را بفرستید.",
+    description:"توضیحات ملک را بنویسید یا «رد کردن» را بفرستید.",review:guidedReviewText(session),creating:"پیش‌نویس در حال ساخته‌شدن است؛ لطفاً کمی صبر کنید.",photos:"پیش‌نویس ساخته شد. عکس‌های ملک را یکی‌یکی ارسال کنید. برای پایان، «اتمام عکس‌ها» را بفرستید.",
   };return prompts[session.step];
 }
 function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
