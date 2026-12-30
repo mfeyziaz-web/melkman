@@ -73,3 +73,11 @@ export function guidedReviewText(session: GuidedSession): string {
     `مبلغ (ریال): ${d.rentMonthlyIrr ?? d.mortgageIrr ?? d.priceIrr ?? "ثبت نشده"}`,
     `توضیحات: ${d.description ?? "ثبت نشده"}`, "با تأیید شما، پرونده به‌صورت پیش‌نویس ساخته می‌شود."].join("\n");
 }
+export function goBackGuidedRegistration(session: GuidedSession): GuidedSession | null {
+  const previous: Partial<Record<GuidedStep, GuidedStep>> = {
+    property_type: "deal_type", neighborhood: "property_type", area_sqm: "neighborhood",
+    bedrooms: "area_sqm", price: "bedrooms", description: "price", review: "description"
+  };
+  const step = previous[session.step];
+  return step ? { ...session, step } : null;
+}
