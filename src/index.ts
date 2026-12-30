@@ -489,7 +489,7 @@ async function registerTelegramWebhook(env: Env): Promise<Response> {
       body: JSON.stringify({
         url: TELEGRAM_WEBHOOK_URL,
         secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-        allowed_updates: ["message"],
+        allowed_updates: ["message", "callback_query"],
         drop_pending_updates: false
       }),
       signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
