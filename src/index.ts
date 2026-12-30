@@ -1,10 +1,10 @@
-import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
-import { createProperty, generateListingDraft, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
-import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.js";
-import { matchPropertiesToRequirement } from "./property-matching.js";
-import { parseEditRequirementArguments } from "./customer-requirement-command.js";
-import { canAttachPropertyMedia, registerPropertyMedia } from "./property-media-service.js";
-import { copyTelegramPhotoToArchive, type TelegramPhotoSize } from "./telegram-media-archive.js";
+import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.ts";
+import { createProperty, generateListingDraft, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.ts";
+import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.ts";
+import { matchPropertiesToRequirement } from "./property-matching.ts";
+import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
+import { canAttachPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
+import { copyTelegramPhotoToArchive, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
