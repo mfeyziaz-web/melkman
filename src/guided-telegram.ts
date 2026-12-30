@@ -46,6 +46,19 @@ async function recoverCreatedProperty(env:GuidedEnv,userId:number,session:Stored
  session.step="review";
  return await saveGuidedSession(env.DB,userId,session)?"not-found":"failed";
 }
+
+async function recoverCreatingProperty(env:GuidedEnv,userId:number,session:StoredGuidedSession):Promise<"recovered"|"pending"|"reset"|"failed"> {
+ const row=await env.DB.prepare("SELECT id FROM properties WHERE office_id = ?1 AND property_code = ?2 LIMIT 1")
+  .bind(session.officeId,propertyCode(session)).first<{id:string}>();
+ if(row){
+  session.propertyId=row.id;session.step="photos";
+  return await saveGuidedSession(env.DB,userId,session)?"recovered":"failed";
+ }
+ const ageMs=Date.now()-Date.parse(session.updatedAt);
+ if(!Number.isFinite(ageMs)||ageMs<120_000)return "pending";
+ session.step="review";
+ return await saveGuidedSession(env.DB,userId,session)?"reset":"failed";
+}
 export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedEnv):Promise<Result>{
  const msg=update.message, cb=update.callback_query;
  if(cb){
@@ -64,6 +77,12 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   const parts=cb.data.split(":");const token=parts[1]??"",action=parts[2]??"";
   const session=await loadGuidedSession(env.DB,cb.from.id,token);
   if(!session)return {handled:true,chatId,callbackId:cb.id,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
+  if(session.step==="creating"){
+   const recovery=await recoverCreatingProperty(env,cb.from.id,session);
+   if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,text:"بازیابی وضعیت ساخت پیش‌نویس ناموفق بود؛ لطفاً کمی بعد دوباره /start را بزنید."};
+   if(recovery==="pending")return {handled:true,chatId,callbackId:cb.id,text:"ساخت پیش‌نویس هنوز در حال انجام است؛ کمی بعد دوباره بررسی کنید."};
+   return {handled:true,chatId,callbackId:cb.id,text:recovery==="recovered"?"پیش‌نویس ساخته شد. عکس‌های ملک را ارسال کنید.":"ساخت قبلی کامل نشد؛ اطلاعات برای تأیید دوباره آماده است.",keyboard:recovery==="recovered"?nextKeyboard(session):reviewKeyboard(session.callbackToken)};
+  }
   if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
   if(session.step==="photos"&&!session.propertyId){
    const recovery=await recoverCreatedProperty(env,cb.from.id,session);
@@ -111,6 +130,12 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  if(text==="/start"||text==="ثبت ملک جدید"){
   const existing=await loadGuidedSession(env.DB,userId);
   if(existing){
+   if(existing.step==="creating"){
+    const recovery=await recoverCreatingProperty(env,userId,existing);
+    if(recovery==="failed")return {handled:true,chatId,text:"بازیابی وضعیت ساخت پیش‌نویس ناموفق بود؛ لطفاً کمی بعد دوباره تلاش کنید."};
+    if(recovery==="pending")return {handled:true,chatId,text:"ساخت پیش‌نویس هنوز در حال انجام است؛ کمی بعد دوباره /start را بزنید."};
+    if(recovery==="reset")return {handled:true,chatId,text:"ساخت قبلی کامل نشد؛ اطلاعات برای تأیید دوباره آماده است.\n"+promptFor(existing),keyboard:reviewKeyboard(existing.callbackToken)};
+   }
    if(existing.step==="photos"&&!existing.propertyId){
     const recovery=await recoverCreatedProperty(env,userId,existing);
     if(recovery==="failed")return {handled:true,chatId,text:"بازیابی پیش‌نویس ناموفق بود؛ لطفاً دوباره تلاش کنید."};
