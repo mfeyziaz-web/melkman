@@ -51,3 +51,22 @@ test("skipping an edited optional field clears its previous value", () => {
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.session.draft.priceIrr, undefined);
 });
+
+test("editing an upstream field clears stale downstream values", () => {
+  const session = {
+    ...startGuidedRegistration("office-1"),
+    step: "neighborhood",
+    draft: {
+      dealType: "sale", propertyType: "apartment", neighborhood: "ونک",
+      areaSqm: 120, bedrooms: 2, priceIrr: 9000000000, description: "پارکینگ"
+    }
+  };
+  const changed = advanceGuidedRegistration(session, "جردن");
+  assert.equal(changed.ok, true);
+  if (!changed.ok) return;
+  assert.equal(changed.session.draft.neighborhood, "جردن");
+  assert.equal(changed.session.draft.areaSqm, undefined);
+  assert.equal(changed.session.draft.bedrooms, undefined);
+  assert.equal(changed.session.draft.priceIrr, undefined);
+  assert.equal(changed.session.draft.description, undefined);
+});
