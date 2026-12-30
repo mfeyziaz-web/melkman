@@ -5,8 +5,8 @@ import { copyTelegramPhotoToArchive } from "./telegram-media-archive.ts";
 import { findPropertyMediaBySource, registerPropertyMedia } from "./property-media-service.ts";
 
 interface GuidedEnv { DB: D1Database; TELEGRAM_BOT_TOKEN: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; }
-interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{file_id:string;width:number;height:number}>; from?:{id?:number}; chat?:{id?:number}; }
-interface TelegramCallback { id:string; data?:string; from:{id?:number}; message?:{chat:{id?:number};message_id:number}; }
+interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{file_id:string;width:number;height:number}>; from?:{id?:number}; chat?:{id?:number;type?:string}; }
+interface TelegramCallback { id:string; data?:string; from:{id?:number}; message?:{chat:{id?:number;type?:string};message_id:number}; }
 interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCallback; }
 type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
 type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; };
@@ -50,6 +50,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const msg=update.message, cb=update.callback_query;
  if(cb){
   const chatId=cb.message?.chat.id;if(typeof cb.from.id!=="number"||typeof chatId!=="number"||typeof cb.data!=="string")return {handled:true,callbackId:cb.id};
+  if(cb.message?.chat.type!=="private")return {handled:true,chatId,callbackId:cb.id,text:"ثبت هدایت‌شدهٔ ملک فقط در گفت‌وگوی خصوصی ربات قابل استفاده است."};
   if(cb.data.startsWith("o:")){
    const officeId=cb.data.slice(2);const offices=await listWritableRegistrationOffices(env.DB,cb.from.id);
    const office=offices.find(x=>x.id===officeId);
@@ -103,6 +104,11 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  if(!msg||typeof msg.from?.id!=="number"||typeof msg.chat?.id!=="number")return {handled:false};
  const chatId=msg.chat.id,userId=msg.from.id;
  const text=msg.text?.trim();
+ if(msg.chat.type!=="private"){
+  const hasSession=await loadGuidedSession(env.DB,userId);
+  if(text==="/start"||text==="ثبت ملک جدید"||hasSession)return {handled:true};
+  return {handled:false};
+ }
  if(text==="/start"||text==="ثبت ملک جدید"){
   const existing=await loadGuidedSession(env.DB,userId);
   if(existing){
