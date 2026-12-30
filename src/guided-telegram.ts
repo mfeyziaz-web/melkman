@@ -10,17 +10,11 @@ interface TelegramCallback { id:string; data?:string; from:{id:number}; message?
 interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCallback; }
 type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
 type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; };
-const labels: Record<string,string> = { sale:"فروش",rent:"رهن و اجاره",mortgage:"رهن کامل",participation:"مشارکت",pre_sale:"پیش‌فروش",apartment:"آپارتمان",house:"خانه",land:"زمین",commercial:"تجاری",office:"اداری",industrial:"صنعتی",other:"سایر" };
 function keyboard(rows:Array<Array<{text:string;callback_data:string}>>):Keyboard{return {inline_keyboard:rows};}
 function optionKeyboard(step:GuidedSession["step"],token:string):Keyboard {
   return keyboard(guidedOptions(step).map(x=>[{text:x.label,callback_data:"g:"+token+":"+x.value}]));
 }
 function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
-async function telegram(token:string,method:string,body:unknown):Promise<any>{
-  const r=await fetch("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
-  if(!r.ok)throw new Error("telegram api failed");
-  const j=await r.json() as {ok?:boolean;result?:unknown}; if(j.ok!==true)throw new Error("telegram api rejected"); return j.result;
-}
 function promptFor(session:GuidedSession):string {
   const prompts:Record<GuidedSession["step"],string>={
     deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
@@ -85,6 +79,8 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const chatId=msg.chat.id,userId=msg.from.id;
  const text=msg.text?.trim();
  if(text==="/start"||text==="ثبت ملک جدید"){
+  const existing=await loadGuidedSession(env.DB,userId);
+  if(existing)return {handled:true,chatId,text:"جلسهٔ ثبت قبلی شما ادامه پیدا می‌کند.\n"+promptFor(existing),keyboard:nextKeyboard(existing)};
   const offices=await listWritableRegistrationOffices(env.DB,userId);
   if(!offices.length)return {handled:true,chatId,text:"برای ثبت ملک، ابتدا باید عضو فعال یک دفتر با دسترسی ثبت باشید."};
   return {handled:true,chatId,text:"دفتر موردنظر را انتخاب کنید:",keyboard:keyboard(offices.map(o=>[{text:o.name,callback_data:"o:"+o.id}]))};
@@ -104,7 +100,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const advanced=advanceGuidedRegistration(session,text);
  if(!advanced.ok)return {handled:true,chatId,text:advanced.message,keyboard:nextKeyboard(session)};
  Object.assign(session,advanced.session);
- if(session.step==="review")return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
  await saveGuidedSession(env.DB,userId,session);
+ if(session.step==="review")return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
  return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
 }
