@@ -4,10 +4,11 @@ import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequ
 import { matchPropertiesToRequirement } from "./property-matching.ts";
 import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
 import { canAttachPropertyMedia, listPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
+import { handleGuidedTelegramUpdate } from "./guided-telegram.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
-interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
+interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; }; callback_query?: { id: string; data?: string; from: { id: number }; message?: { chat: { id: number }; message_id: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -50,10 +51,10 @@ function parseKeyValues(raw: string): Record<string, string> | null {
   }
   return output;
 }
-async function sendTelegramMessage(token: string, chatId: number, text: string): Promise<boolean> {
+async function sendTelegramMessage(token: string, chatId: number, text: string, replyMarkup?: unknown): Promise<boolean> {
   const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
   });
   return response.ok;
 }
@@ -396,6 +397,29 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   let update: unknown;
   try { update = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!isTelegramUpdate(update)) return json({ error: "Invalid Telegram update" }, 400);
+  if (env.DB && (update.message || update.callback_query)) {
+    try {
+      const guided = await handleGuidedTelegramUpdate(update, {
+        DB: env.DB,
+        TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN,
+        TELEGRAM_ARCHIVE_CHAT_ID: env.TELEGRAM_ARCHIVE_CHAT_ID
+      });
+      if (guided.handled) {
+        if (guided.callbackId) {
+          await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ callback_query_id: guided.callbackId }),
+            signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+          });
+        }
+        if (typeof guided.chatId === "number" && guided.text) {
+          const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.text, guided.keyboard);
+          if (!sent) return json({ error: "Telegram delivery failed" }, 502);
+        }
+        return json({ ok: true, guided: true });
+      }
+    } catch { return json({ error: "Guided registration unavailable" }, 502); }
+  }
   const message = update.message;
   const chatId = message?.chat?.id;
   const telegramUserId = message?.from?.id;
