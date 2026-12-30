@@ -89,10 +89,16 @@ export async function registerPropertyMedia(
       : `INSERT OR IGNORE INTO property_media
           (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`;
-    await db.prepare(insertSql)
-      .bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
-        input.archiveMessageId, input.position ?? 0, new Date().toISOString(),
-        input.sourceChatId === undefined ? null : String(input.sourceChatId), input.sourceMessageId ?? null).run();
+    const insert = db.prepare(insertSql);
+    const createdAt = new Date().toISOString();
+    if (input.sourceChatId === undefined) {
+      await insert.bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
+        input.archiveMessageId, input.position ?? 0, createdAt).run();
+    } else {
+      await insert.bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
+        input.archiveMessageId, input.position ?? 0, createdAt,
+        String(input.sourceChatId), input.sourceMessageId).run();
+    }
     if (input.sourceChatId !== undefined) {
       const existing = await db.prepare(`SELECT id FROM property_media
         WHERE office_id = ?1 AND property_id = ?2 AND source_chat_id = ?3 AND source_message_id = ?4 LIMIT 1`)
