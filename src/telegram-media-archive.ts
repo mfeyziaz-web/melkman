@@ -20,7 +20,7 @@ export function selectLargestPhoto(photos: TelegramPhotoSize[]): TelegramPhotoSi
   return valid[0] ?? null;
 }
 
-/** Copies a property photo to the private archive and returns only Telegram-confirmed archive identifiers. */
+/** Uploads a received Telegram photo file_id into the private archive and returns only Telegram-confirmed archive identifiers. */
 export async function copyTelegramPhotoToArchive(
   token: string,
   archiveChatId: string,
@@ -35,13 +35,12 @@ export async function copyTelegramPhotoToArchive(
   }
   if (!selectLargestPhoto(photos)) return { ok: false, message: "تصویر معتبر دریافت نشد." };
 
-  const response = await fetchImpl(`https://api.telegram.org/bot${token}/copyMessage`, {
+  const response = await fetchImpl(`https://api.telegram.org/bot${token}/sendPhoto`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       chat_id: archiveChatId,
-      from_chat_id: sourceChatId,
-      message_id: sourceMessageId
+      photo: selectLargestPhoto(photos)!.file_id
     }),
     signal: AbortSignal.timeout(8_000)
   });
