@@ -121,6 +121,6 @@ test("stale creating session resets to review with a real line break", async () 
 
   assert.equal(result.handled, true);
   assert.match(result.text, /ساخت قبلی کامل نشد/);
-  assert.match(result.text, /آماده است\.\nنوع معامله/);
+  assert.match(result.text, /آماده است\.\nلطفاً اطلاعات ملک/);
   assert.equal(result.keyboard.inline_keyboard[0][0].callback_data, "g:opaque-token:yes");
 });
