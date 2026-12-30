@@ -158,7 +158,7 @@ test("property photos command refuses suspended members before sending photos", 
   try {
     const db = mockDb("agent", true, [
       { id: "m1", property_id: propertyId, telegram_file_id: "private-photo", media_kind: "photo", archive_message_id: "501", position: 0, created_at: "2026-01-01" }
-    ]);
+    ], "suspended");
     const response = await invoke({ message: { text: `/propertyphotos ${officeId} ${propertyId}`, from: { id: 12345 }, chat: { id: 12345 } } }, db);
     assert.equal(response.status, 200);
     assert.equal(requests.some(url => url.endsWith("/sendPhoto") || url.endsWith("/sendMediaGroup")), false);
