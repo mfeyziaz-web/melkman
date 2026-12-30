@@ -40,3 +40,11 @@ The route never returns or logs either secret. It is POST-only and cannot accept
 - The Worker must be deployed and its webhook registered separately; neither action has been performed by this repository change.
 - Do not register a webhook until the correct MELKMAN Worker, secrets, and free-tier impact have been verified.
 - Never reuse or alter a Worker belonging to another project.
+
+
+## Webhook registration safety
+
+- The bootstrap endpoint accepts POST only and always uses the fixed MELKMAN webhook URL.
+- It refuses to overwrite a different non-empty webhook URL.
+- If the intended URL is already configured, it returns immediately without calling Telegram's setWebhook again.
+- The bootstrap endpoint is still publicly reachable and has no caller authentication. It must not be treated as an authenticated administrative endpoint; a future hardening change should add a separately managed setup credential before production exposure.
