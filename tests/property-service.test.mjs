@@ -183,6 +183,8 @@ test("builds a Persian listing draft only from recorded property fields", () => 
   assert.match(draft, /پارکینگ، آسانسور/);
   assert.doesNotMatch(draft, /12/);
   assert.match(draft, /پیش‌نویس/);
+  assert.ok(draft.includes("\n"), "listing fields should be separated by actual line breaks");
+  assert.equal(draft.includes("\\n"), false, "listing draft should not contain literal backslash-n text");
 });
 
 test("generates listing drafts only for active office members and draft/active properties", async () => {
