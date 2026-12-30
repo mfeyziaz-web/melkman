@@ -70,6 +70,8 @@ export function validatePropertyUpdate(input: PropertyUpdateInput): string | nul
   if (input.propertyType !== undefined && !PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
   if (input.areaSqm !== undefined && input.areaSqm !== null &&
       (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
+  if (input.bedrooms !== undefined && input.bedrooms !== null && (!Number.isInteger(input.bedrooms) || input.bedrooms < 0 || input.bedrooms > 30)) return "تعداد اتاق باید عدد صحیح بین صفر تا ۳۰ باشد.";
+  for (const amount of [input.priceTotalIrr, input.mortgageIrr, input.rentMonthlyIrr]) if (amount !== undefined && amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return "مبلغ باید عدد صحیح و نامنفی باشد.";
   if (input.neighborhood !== undefined && input.neighborhood !== null && input.neighborhood.trim().length > 100) return "نام محله حداکثر ۱۰۰ نویسه است.";
   if (input.description !== undefined && input.description !== null && input.description.length > 3000) return "توضیحات حداکثر ۳۰۰۰ نویسه است.";
   return null;
@@ -230,7 +232,9 @@ export async function updateProperty(
   if (!member || !canWriteOfficeProperty(member)) return { ok: false, message: "برای ویرایش ملک دسترسی فعال و مجاز ندارید." };
   const columns: Record<keyof PropertyInput, string> = {
     propertyCode: "property_code", dealType: "deal_type", propertyType: "property_type",
-    areaSqm: "area_sqm", neighborhood: "neighborhood", description: "description"
+    areaSqm: "area_sqm", bedrooms: "bedrooms", priceTotalIrr: "price_total_irr",
+    mortgageIrr: "mortgage_irr", rentMonthlyIrr: "rent_monthly_irr",
+    neighborhood: "neighborhood", description: "description"
   };
   const values: unknown[] = [];
   const assignments: string[] = [];
