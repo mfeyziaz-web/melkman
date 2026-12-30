@@ -45,3 +45,45 @@ test("malformed Telegram updates are ignored safely", async () => {
   const result = await handleGuidedTelegramUpdate({ message: { text: "/start", chat: { id: 5, type: "private" } } }, env);
   assert.deepEqual(result, { handled: false });
 });
+
+
+test("cancel cannot delete a session while property creation is still in flight", async () => {
+  const calls = [];
+  const updatedAt = new Date().toISOString();
+  const row = {
+    office_id: "office-a",
+    callback_token: "opaque-token",
+    property_id: null,
+    step: "creating",
+    draft_json: JSON.stringify({ dealType: "sale", propertyType: "apartment" }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: updatedAt,
+  };
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async first() {
+          calls.push({ kind: "first", sql });
+          if (sql.includes("FROM property_registration_sessions s")) return row;
+          if (sql.includes("SELECT id FROM properties")) return null;
+          return null;
+        },
+        async run() { calls.push({ kind: "run", sql }); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    message: {
+      text: "/cancel",
+      from: { id: 101 },
+      chat: { id: 101, type: "private" },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /هنوز در حال انجام است/);
+  assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("DELETE FROM property_registration_sessions")), false);
+});
