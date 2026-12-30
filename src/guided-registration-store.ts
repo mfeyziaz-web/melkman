@@ -59,7 +59,7 @@ export async function loadGuidedSession(
       AND m.status = 'active' AND m.role IN ('owner', 'admin', 'agent')
       AND (?3 IS NULL OR s.callback_token = ?3)
     LIMIT 1`).bind(String(telegramUserId), new Date().toISOString(), callbackToken ?? null)
-    .first<{ office_id: string; callback_token: string; property_id: string | null; step: StoredGuidedSession["step"]; draft_json: string; expires_at: string }>();
+    .first<{ office_id: string; callback_token: string; property_id: string | null; step: StoredGuidedSession["step"]; draft_json: string; expires_at: string; updated_at: string }>();
   if (!row) return null;
   let draft: StoredGuidedSession["draft"];
   try { draft = JSON.parse(row.draft_json); } catch { return null; }
