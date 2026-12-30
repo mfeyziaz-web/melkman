@@ -61,6 +61,14 @@ export function validatePropertyMediaInput(input: PropertyMediaInput): string | 
   return null;
 }
 
+export async function findPropertyMediaBySource(
+  db: D1Database, officeId: string, propertyId: string, sourceChatId: number, sourceMessageId: number
+): Promise<string | null> {
+  const row = await db.prepare(`SELECT id FROM property_media
+    WHERE office_id = ?1 AND property_id = ?2 AND source_chat_id = ?3 AND source_message_id = ?4 LIMIT 1`)
+    .bind(officeId, propertyId, String(sourceChatId), sourceMessageId).first<{id:string}>();
+  return row?.id ?? null;
+}
 /** Register only after Telegram confirms that the media was copied to the private archive. */
 export async function registerPropertyMedia(
   db: D1Database, officeId: string, telegramUserId: number, propertyId: string, input: PropertyMediaInput
@@ -74,7 +82,7 @@ export async function registerPropertyMedia(
   if (!property) return { ok: false, message: "ملک در این دفتر پیدا نشد." };
   const id = crypto.randomUUID();
   try {
-    await db.prepare(`INSERT INTO property_media
+    await db.prepare(`INSERT OR IGNORE INTO property_media
       (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`)
       .bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
