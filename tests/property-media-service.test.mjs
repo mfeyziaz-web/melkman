@@ -32,7 +32,7 @@ test("registers archived media only for a writable active office member and same
   const result = await registerPropertyMedia(db, "office-a", 123, "p1", valid);
   assert.equal(result.ok, true);
   assert.ok(db.calls[1].sql.includes("WHERE office_id = ?1 AND id = ?2"));
-  assert.ok(db.calls[2].sql.includes("INSERT INTO property_media"));
+  assert.ok(db.calls[2].sql.includes("INSERT OR IGNORE INTO property_media"));
   const denied = await registerPropertyMedia(dbFor({ user_id: "u2", role: "read_only", status: "active" }), "office-a", 123, "p1", valid);
   assert.equal(denied.ok, false);
   const missing = await registerPropertyMedia(dbFor({ user_id: "u1", role: "owner", status: "active" }, null), "office-a", 123, "missing", valid);
@@ -72,5 +72,5 @@ test("looks up an already attached source Telegram message within the same offic
   const result = await findPropertyMediaBySource(db, "office-a", "p1", 123, 456);
   assert.equal(result, null);
   assert.deepEqual(db.calls[0].values, ["office-a", "p1", "123", 456]);
-  assert.match(db.calls[0].sql, /source_chat_id = \\?3 AND source_message_id = \\?4/);
+  assert.match(db.calls[0].sql, /source_chat_id = \?3 AND source_message_id = \?4/);
 });
