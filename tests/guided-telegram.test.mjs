@@ -124,3 +124,79 @@ test("stale creating session resets to review with a real line break", async () 
   assert.match(result.text, /آماده است\.\nلطفاً اطلاعات ملک/);
   assert.equal(result.keyboard.inline_keyboard[0][0].callback_data, "g:opaque-token:yes");
 });
+
+
+test("review offers field-level editing and persists the selected step", async () => {
+  const updates = [];
+  const row = {
+    office_id: "office-a",
+    callback_token: "opaque-token",
+    property_id: null,
+    step: "review",
+    draft_json: JSON.stringify({
+      dealType: "rent", propertyType: "apartment", neighborhood: "مرکز شهر",
+      areaSqm: 90, mortgageIrr: 500000000, rentMonthlyIrr: 15000000,
+    }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async first() { return sql.includes("FROM property_registration_sessions s") ? row : null; },
+        async run() { updates.push({ sql, values: statement.values }); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "edit-callback",
+      data: "g:opaque-token:edit:area_sqm",
+      from: { id: 101 },
+      message: { chat: { id: 101, type: "private" }, message_id: 8 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /متراژ ملک چند مترمربع است/);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].values[0], "area_sqm");
+  assert.equal(result.keyboard.inline_keyboard[0][0].text, "بازگشت");
+});
+
+test("review edit menu omits monthly rent for non-rent deals", async () => {
+  const row = {
+    office_id: "office-a",
+    callback_token: "opaque-token",
+    property_id: null,
+    step: "review",
+    draft_json: JSON.stringify({ dealType: "sale", propertyType: "apartment", neighborhood: "مرکز شهر", areaSqm: 90 }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const db = {
+    prepare(sql) {
+      const statement = {
+        bind() { return statement; },
+        async first() { return sql.includes("FROM property_registration_sessions s") ? row : null; },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "edit-menu",
+      data: "g:opaque-token:edit",
+      from: { id: 101 },
+      message: { chat: { id: 101, type: "private" }, message_id: 9 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.ok(result.keyboard.inline_keyboard.flat().some(button => button.text === "ویرایش اطلاعات"));
+  assert.equal(result.keyboard.inline_keyboard.flat().some(button => button.text === "اجاره ماهانه"), false);
+});
