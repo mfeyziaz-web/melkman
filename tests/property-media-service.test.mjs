@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia, findPropertyMediaBySource } from "../src/property-media-service.ts";
+import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia, findPropertyMediaBySource, claimTelegramMediaIngest, releaseTelegramMediaIngest } from "../src/property-media-service.ts";
 
 const valid = { telegramFileId: "AgAC_file", mediaKind: "photo", archiveMessageId: "901", position: 0 };
 test("validates Telegram archive media references", () => {
@@ -88,4 +88,81 @@ test("does not report success when an idempotent media insert was ignored withou
     ...valid, sourceChatId: 123, sourceMessageId: 789
   });
   assert.equal(result.ok, false);
+});
+
+
+function ingestDb() {
+  let row = null;
+  const db = {
+    get row() { return row; },
+    prepare(sql) {
+      let values = [];
+      const statement = {
+        bind(...args) { values = args; return statement; },
+        async run() {
+          if (sql.includes("INSERT INTO telegram_media_ingest")) {
+            const [officeId, propertyId, chatId, messageId, token, expiry, now] = values;
+            if (!row) {
+              row = { office_id: officeId, property_id: propertyId, source_chat_id: chatId,
+                source_message_id: messageId, status: "pending", lease_token: token,
+                lease_expires_at: expiry, created_at: now, updated_at: now };
+              return { meta: { changes: 1 } };
+            }
+            if (row.status === "pending" && row.lease_expires_at <= now) {
+              row.lease_token = token; row.lease_expires_at = expiry; row.updated_at = now;
+              return { meta: { changes: 1 } };
+            }
+            return { meta: { changes: 0 } };
+          }
+          if (sql.includes("UPDATE telegram_media_ingest") && sql.includes("SET lease_expires_at")) {
+            const [now, officeId, propertyId, chatId, messageId, token] = values;
+            if (row && row.office_id === officeId && row.property_id === propertyId &&
+                row.source_chat_id === chatId && row.source_message_id === messageId &&
+                row.status === "pending" && row.lease_token === token) {
+              row.lease_expires_at = now; row.updated_at = now;
+              return { meta: { changes: 1 } };
+            }
+            return { meta: { changes: 0 } };
+          }
+          return { meta: { changes: 0 } };
+        },
+        async first() {
+          if (sql.includes("SELECT status, lease_token")) return row;
+          if (sql.includes("SELECT id FROM property_media")) return null;
+          return null;
+        }
+      };
+      return statement;
+    }
+  };
+  return db;
+}
+
+test("only one concurrent delivery can claim the same Telegram source photo", async () => {
+  const db = ingestDb();
+  const claims = await Promise.all([
+    claimTelegramMediaIngest(db, "office-a", "p1", 123, 456),
+    claimTelegramMediaIngest(db, "office-a", "p1", 123, 456)
+  ]);
+  assert.equal(claims.filter(item => item.status === "claimed").length, 1);
+  assert.equal(claims.filter(item => item.status === "busy").length, 1);
+});
+
+test("a failed archive attempt releases its lease so a retry can claim the same photo", async () => {
+  const db = ingestDb();
+  const first = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 457);
+  assert.equal(first.status, "claimed");
+  if (first.status !== "claimed") return;
+  await releaseTelegramMediaIngest(db, "office-a", "p1", 123, 457, first.leaseToken);
+  const retry = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 457);
+  assert.equal(retry.status, "claimed");
+  if (retry.status === "claimed") assert.notEqual(retry.leaseToken, first.leaseToken);
+});
+
+test("an unexpired Telegram media lease rejects duplicate claims", async () => {
+  const db = ingestDb();
+  const first = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 458);
+  const second = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 458);
+  assert.equal(first.status, "claimed");
+  assert.equal(second.status, "busy");
 });
