@@ -22,7 +22,7 @@ function dbFor(member, property = { id: "p1" }, changes = 1, sourceMedia = null)
       else if (sql.includes("SELECT id FROM properties")) statement.first = async () => property;
       else if (sql.includes("SELECT id, property_id")) statement.all = async () => ({ results: [] });
       else if (sql.startsWith("DELETE")) statement.run = async () => ({ meta: { changes } });
-      else if (sql.startsWith("INSERT")) statement.run = async () => ({ meta: { changes: 1 } });
+      else if (sql.startsWith("INSERT")) statement.run = async () => ({ meta: { changes } });
       return statement;
     }
   };
@@ -32,7 +32,7 @@ test("registers archived media only for a writable active office member and same
   const result = await registerPropertyMedia(db, "office-a", 123, "p1", valid);
   assert.equal(result.ok, true);
   assert.ok(db.calls[1].sql.includes("WHERE office_id = ?1 AND id = ?2"));
-  assert.ok(db.calls[2].sql.includes("INSERT OR IGNORE INTO property_media"));
+  assert.ok(db.calls[2].sql.startsWith("INSERT INTO property_media"));
   const denied = await registerPropertyMedia(dbFor({ user_id: "u2", role: "read_only", status: "active" }), "office-a", 123, "p1", valid);
   assert.equal(denied.ok, false);
   const missing = await registerPropertyMedia(dbFor({ user_id: "u1", role: "owner", status: "active" }, null), "office-a", 123, "missing", valid);
@@ -80,4 +80,12 @@ test("returns the existing media record when Telegram retries an already indexed
   const result = await registerPropertyMedia(db, "office-a", 123, "p1", { ...valid, sourceChatId: 123, sourceMessageId: 456 });
   assert.deepEqual(result, { ok: true, id: "media-existing" });
   assert.ok(db.calls.some(call => call.sql.includes("INSERT OR IGNORE INTO property_media")));
+});
+
+test("does not report success when an idempotent media insert was ignored without a matching source record", async () => {
+  const db = dbFor({ user_id: "u1", role: "agent", status: "active" }, { id: "p1" }, 0, null);
+  const result = await registerPropertyMedia(db, "office-a", 123, "p1", {
+    ...valid, sourceChatId: 123, sourceMessageId: 789
+  });
+  assert.equal(result.ok, false);
 });
