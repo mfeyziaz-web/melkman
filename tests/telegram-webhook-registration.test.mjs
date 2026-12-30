@@ -31,7 +31,7 @@ test("registration sets the fixed MELKMAN webhook using existing Worker secrets"
     assert.equal(telegram.calls.length, 2);
     assert.equal(telegram.calls[1].body.url, webhookUrl);
     assert.equal(telegram.calls[1].body.secret_token, env.TELEGRAM_WEBHOOK_SECRET);
-    assert.deepEqual(telegram.calls[1].body.allowed_updates, ["message"]);
+    assert.deepEqual(telegram.calls[1].body.allowed_updates, ["message", "callback_query"]);
     assert.equal(telegram.calls[1].body.drop_pending_updates, false);
   } finally { telegram.restore(); }
 });
