@@ -26,9 +26,10 @@ test("uploads a photo file_id to the private archive and returns confirmed ident
   assert.equal(result.archived.archiveMessageId, "901");
   assert.equal(request.body.chat_id, "-100123");
   assert.equal(request.body.photo, "large");
+  assert.match(request.url, /\\/sendPhoto$/);
 });
 
-test("does not return identifiers when Telegram rejects the copy", async () => {
+test("does not return identifiers when Telegram rejects the archive upload", async () => {
   const result = await copyTelegramPhotoToArchive("token", "-100123", photos, async () =>
     new Response(JSON.stringify({ ok: false, description: "forbidden" }), { status: 200 }));
   assert.equal(result.ok, false);
