@@ -1,6 +1,6 @@
 export type GuidedDealType = "sale" | "rent" | "mortgage" | "participation" | "pre_sale";
 export type GuidedPropertyType = "apartment" | "house" | "land" | "commercial" | "office" | "industrial" | "other";
-export type GuidedStep = "deal_type" | "property_type" | "neighborhood" | "area_sqm" | "bedrooms" | "price" | "rent_monthly" | "description" | "review" | "photos";
+export type GuidedStep = "deal_type" | "property_type" | "neighborhood" | "area_sqm" | "bedrooms" | "price" | "rent_monthly" | "description" | "review" | "creating" | "photos";
 export interface GuidedPropertyDraft {
   dealType?: GuidedDealType; propertyType?: GuidedPropertyType; neighborhood?: string;
   areaSqm?: number; bedrooms?: number; priceIrr?: number; mortgageIrr?: number; rentMonthlyIrr?: number;
