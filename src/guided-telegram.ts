@@ -93,7 +93,9 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   if(session.step==="deal_type"||session.step==="property_type"){
    const advanced=advanceGuidedRegistration(session,action);if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
-   Object.assign(session,advanced.session);await saveGuidedSession(env.DB,cb.from.id,session);
+   Object.assign(session,advanced.session);
+   const saved=await saveGuidedSession(env.DB,cb.from.id,session);
+   if(!saved)return {handled:true,chatId,callbackId:cb.id,text:"ذخیرهٔ این انتخاب ناموفق بود؛ لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
    return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
   }
   return {handled:true,chatId,callbackId:cb.id,text:"این گزینه در مرحلهٔ فعلی معتبر نیست."};
