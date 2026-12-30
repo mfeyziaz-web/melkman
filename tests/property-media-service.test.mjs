@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia } from "../src/property-media-service.ts";
+import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia } from "../src/property-media-service.ts";
 
 const valid = { telegramFileId: "AgAC_file", mediaKind: "photo", archiveMessageId: "901", position: 0 };
 test("validates Telegram archive media references", () => {
@@ -52,4 +52,10 @@ test("removes media only inside the selected office for writable members", async
   assert.deepEqual(db.calls[1].values, ["office-a", "m1"]);
   const denied = await removePropertyMedia(dbFor({ user_id: "u1", role: "read_only", status: "active" }), "office-a", 123, "m1");
   assert.equal(denied.ok, false);
+});
+
+test("preflights photo attachment permissions and office-scoped property ownership", async () => {
+  assert.equal(await canAttachPropertyMedia(dbFor({ user_id: "u1", role: "agent", status: "active" }), "office-a", 123, "p1"), true);
+  assert.equal(await canAttachPropertyMedia(dbFor({ user_id: "u1", role: "read_only", status: "active" }), "office-a", 123, "p1"), false);
+  assert.equal(await canAttachPropertyMedia(dbFor({ user_id: "u1", role: "owner", status: "active" }, null), "office-a", 123, "missing"), false);
 });
