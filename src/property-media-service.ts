@@ -134,3 +134,93 @@ export async function removePropertyMedia(
   if (result.meta.changes !== 1) return { ok: false, message: "رسانه در این دفتر پیدا نشد." };
   return { ok: true };
 }
+
+
+export type TelegramMediaClaim =
+  | { status: "claimed"; leaseToken: string }
+  | { status: "completed"; mediaId: string | null }
+  | { status: "busy" };
+
+export async function claimTelegramMediaIngest(
+  db: D1Database, officeId: string, propertyId: string,
+  sourceChatId: number, sourceMessageId: number, leaseMs = 120_000
+): Promise<TelegramMediaClaim> {
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const expires = new Date(nowMs + leaseMs).toISOString();
+  const leaseToken = crypto.randomUUID();
+  await db.prepare(`INSERT INTO telegram_media_ingest
+      (office_id, property_id, source_chat_id, source_message_id, status,
+       lease_token, lease_expires_at, created_at, updated_at)
+    VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6, ?7, ?7)
+    ON CONFLICT (office_id, property_id, source_chat_id, source_message_id)
+    DO UPDATE SET lease_token = excluded.lease_token,
+      lease_expires_at = excluded.lease_expires_at, updated_at = excluded.updated_at
+    WHERE telegram_media_ingest.status = 'pending'
+      AND telegram_media_ingest.lease_expires_at <= ?7`)
+    .bind(officeId, propertyId, String(sourceChatId), sourceMessageId,
+      leaseToken, expires, now).run();
+  const row = await db.prepare(`SELECT status, lease_token, id
+    FROM telegram_media_ingest
+    WHERE office_id = ?1 AND property_id = ?2 AND source_chat_id = ?3 AND source_message_id = ?4`)
+    .bind(officeId, propertyId, String(sourceChatId), sourceMessageId)
+    .first<{status: "pending" | "completed"; lease_token: string | null; id?: string}>();
+  if (row?.status === "completed") {
+    const media = await findPropertyMediaBySource(db, officeId, propertyId, sourceChatId, sourceMessageId);
+    return { status: "completed", mediaId: media };
+  }
+  if (row?.status === "pending" && row.lease_token === leaseToken) return { status: "claimed", leaseToken };
+  return { status: "busy" };
+}
+
+export async function releaseTelegramMediaIngest(
+  db: D1Database, officeId: string, propertyId: string,
+  sourceChatId: number, sourceMessageId: number, leaseToken: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db.prepare(`UPDATE telegram_media_ingest
+    SET lease_expires_at = ?1, updated_at = ?1
+    WHERE office_id = ?2 AND property_id = ?3 AND source_chat_id = ?4
+      AND source_message_id = ?5 AND status = 'pending' AND lease_token = ?6`)
+    .bind(now, officeId, propertyId, String(sourceChatId), sourceMessageId, leaseToken).run();
+}
+
+export async function completeTelegramMediaIngest(
+  db: D1Database, officeId: string, propertyId: string, telegramUserId: number,
+  sourceChatId: number, sourceMessageId: number, leaseToken: string,
+  input: Omit<PropertyMediaInput, "sourceChatId" | "sourceMessageId">
+): Promise<{ok:true; id:string} | {ok:false; message:string}> {
+  const invalid = validatePropertyMediaInput(input);
+  if (invalid) return {ok:false, message:invalid};
+  const member = await membershipFor(db, officeId, telegramUserId);
+  if (!canWrite(member)) return {ok:false, message:"برای افزودن رسانه به این ملک دسترسی فعال و مجاز ندارید."};
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    const results = await db.batch([
+      db.prepare(`INSERT INTO property_media
+        (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id,
+         position, created_at, source_chat_id, source_message_id)
+        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+        WHERE EXISTS (
+          SELECT 1 FROM telegram_media_ingest
+          WHERE office_id = ?2 AND property_id = ?3 AND source_chat_id = ?9
+            AND source_message_id = ?10 AND status = 'pending' AND lease_token = ?11
+        )`)
+        .bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
+          input.archiveMessageId, input.position ?? 0, now, String(sourceChatId), sourceMessageId, leaseToken),
+      db.prepare(`UPDATE telegram_media_ingest
+        SET status = 'completed', lease_token = NULL, lease_expires_at = NULL,
+            telegram_file_id = ?1, archive_message_id = ?2, updated_at = ?3
+        WHERE office_id = ?4 AND property_id = ?5 AND source_chat_id = ?6
+          AND source_message_id = ?7 AND status = 'pending' AND lease_token = ?8
+          AND EXISTS (SELECT 1 FROM property_media WHERE id = ?9)`)
+        .bind(input.telegramFileId, input.archiveMessageId, now, officeId, propertyId,
+          String(sourceChatId), sourceMessageId, leaseToken, id)
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) === 1 && (results[1]?.meta?.changes ?? 0) === 1) return {ok:true,id};
+    return {ok:false,message:"ثبت رسانه تأیید نشد؛ وضعیت آرشیو نیازمند بررسی است."};
+  } catch {
+    return {ok:false,message:"ثبت ارجاع رسانه انجام نشد؛ وضعیت آرشیو نیازمند بررسی است."};
+  }
+}
