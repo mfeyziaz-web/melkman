@@ -53,3 +53,25 @@ export async function copyTelegramPhotoToArchive(
     archived: { fileId: archivedPhoto.file_id, archiveMessageId: String(archiveMessageId) }
   };
 }
+
+
+/** Sends up to ten archived property photos back to an authorized Telegram chat. */
+export async function sendArchivedPhotoAlbum(token: string, chatId: number, fileIds: string[], fetchImpl: typeof fetch = fetch): Promise<{ ok: true; sent: number } | { ok: false; message: string }> {
+  if (!token || !Number.isSafeInteger(chatId) || !fileIds.length || fileIds.length > 10 || fileIds.some(id => typeof id !== "string" || !id.trim() || id.length > 512)) {
+    return { ok: false, message: "درخواست نمایش تصاویر معتبر نیست." };
+  }
+  const single = fileIds.length === 1;
+  const method = single ? "sendPhoto" : "sendMediaGroup";
+  const body = single ? { chat_id: chatId, photo: fileIds[0] } : { chat_id: chatId, media: fileIds.map(media => ({ type: "photo", media })) };
+  try {
+    const response = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8_000)
+    });
+    if (!response.ok) return { ok: false, message: "ارسال تصاویر از آرشیو تلگرام ناموفق بود." };
+    const payload = await response.json() as { ok?: boolean; result?: unknown };
+    if (!payload.ok || (single ? !payload.result : !Array.isArray(payload.result))) return { ok: false, message: "تلگرام ارسال تصاویر را تأیید نکرد." };
+    return { ok: true, sent: fileIds.length };
+  } catch {
+    return { ok: false, message: "ارتباط با آرشیو تلگرام برای نمایش تصاویر برقرار نشد." };
+  }
+}
