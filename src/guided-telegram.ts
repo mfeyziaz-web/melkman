@@ -103,7 +103,13 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const text=msg.text?.trim();
  if(text==="/start"||text==="ثبت ملک جدید"){
   const existing=await loadGuidedSession(env.DB,userId);
-  if(existing)return {handled:true,chatId,text:"جلسهٔ ثبت قبلی شما ادامه پیدا می‌کند.\n"+promptFor(existing),keyboard:nextKeyboard(existing)};
+  if(existing){
+   if(existing.step==="photos"&&!existing.propertyId){
+    const recovery=await recoverCreatedProperty(env,userId,existing);
+    if(recovery==="failed")return {handled:true,chatId,text:"بازیابی پیش‌نویس ناموفق بود؛ لطفاً دوباره تلاش کنید."};
+   }
+   return {handled:true,chatId,text:"جلسهٔ ثبت قبلی شما ادامه پیدا می‌کند.\n"+promptFor(existing),keyboard:nextKeyboard(existing)};
+  }
   const offices=await listWritableRegistrationOffices(env.DB,userId);
   if(!offices.length)return {handled:true,chatId,text:"برای ثبت ملک، ابتدا باید عضو فعال یک دفتر با دسترسی ثبت باشید."};
   return {handled:true,chatId,text:"دفتر موردنظر را انتخاب کنید:",keyboard:keyboard(offices.map(o=>[{text:o.name,callback_data:"o:"+o.id}]))};
