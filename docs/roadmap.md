@@ -12,7 +12,9 @@
 - [x] Dedicated MELKMAN D1 database created in EU jurisdiction.
 - [x] Initial migration applied to the dedicated database and table/index inventory verified.
 - [x] Database constraint for a single owner per office added and covered by schema tests.
-- [ ] Review indexes and query patterns under representative workload.
+- [x] Add property/media composite indexes; migration 0003 applied and verified in the dedicated D1 database.
+- [x] Add automated query-plan tests for the new indexes.
+- [ ] Review indexes and query patterns under representative real-world workload.
 - [x] Add property service validation and automated tests.
 
 ## Phase 2 — Office onboarding and access
