@@ -30,19 +30,20 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
   let step: GuidedStep;
   if (session.step === "deal_type") {
     if (!DEALS.includes(value as GuidedDealType)) return { ok: false, message: "لطفاً یکی از گزینه‌های نوع معامله را انتخاب کنید." };
-    draft.dealType = value as GuidedDealType; delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; step = "property_type";
+    draft.dealType = value as GuidedDealType; delete draft.propertyType; delete draft.neighborhood; delete draft.areaSqm; delete draft.bedrooms; delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; delete draft.description; step = "property_type";
   } else if (session.step === "property_type") {
     if (!TYPES.includes(value as GuidedPropertyType)) return { ok: false, message: "لطفاً نوع ملک را از گزینه‌ها انتخاب کنید." };
-    draft.propertyType = value as GuidedPropertyType; step = "neighborhood";
+    draft.propertyType = value as GuidedPropertyType; delete draft.neighborhood; delete draft.areaSqm; delete draft.bedrooms; delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; delete draft.description; step = "neighborhood";
   } else if (session.step === "neighborhood") {
     if (!value || value.length > 100) return { ok: false, message: "نام محله را وارد کنید؛ حداکثر ۱۰۰ نویسه." };
-    draft.neighborhood = value; step = "area_sqm";
+    draft.neighborhood = value; delete draft.areaSqm; delete draft.bedrooms; delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; delete draft.description; step = "area_sqm";
   } else if (session.step === "area_sqm") {
     const number = Number(normalizedNumber(value));
     if (!value || !Number.isFinite(number) || number <= 0 || number > 1000000) return { ok: false, message: "متراژ را به‌صورت عدد مثبت، مثل ۹۵، وارد کنید." };
-    draft.areaSqm = number; step = "bedrooms";
+    draft.areaSqm = number; delete draft.bedrooms; delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; delete draft.description; step = "bedrooms";
   } else if (session.step === "bedrooms") {
     if (value !== "رد کردن") { const number = Number(normalizedNumber(value)); if (!Number.isInteger(number) || number < 0 || number > 30) return { ok: false, message: "تعداد اتاق باید عددی بین صفر تا ۳۰ باشد یا «رد کردن» را بزنید." }; draft.bedrooms = number; } else delete draft.bedrooms;
+    delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; delete draft.description;
     step = "price";
   } else if (session.step === "price") {
     if (value !== "رد کردن") {
@@ -52,6 +53,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
       else if (session.draft.dealType === "mortgage") draft.mortgageIrr = number;
       else draft.priceIrr = number;
     } else { delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; }
+    delete draft.description;
     step = "description";
   } else if (session.step === "description") {
     if (value.length > 3000) return { ok: false, message: "توضیحات حداکثر ۳۰۰۰ نویسه است." };
