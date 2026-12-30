@@ -51,7 +51,7 @@ export async function loadGuidedSession(
   db: D1Database, telegramUserId: number, callbackToken?: string
 ): Promise<StoredGuidedSession | null> {
   const row = await db.prepare(`SELECT s.office_id, s.callback_token, s.property_id, s.step,
-      s.draft_json, s.expires_at
+      s.draft_json, s.expires_at, s.updated_at
     FROM property_registration_sessions s
     JOIN users u ON u.telegram_user_id = s.telegram_user_id
     JOIN office_memberships m ON m.office_id = s.office_id AND m.user_id = u.id
