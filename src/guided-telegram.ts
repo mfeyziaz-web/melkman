@@ -5,8 +5,8 @@ import { copyTelegramPhotoToArchive } from "./telegram-media-archive.ts";
 import { registerPropertyMedia } from "./property-media-service.ts";
 
 interface GuidedEnv { DB: D1Database; TELEGRAM_BOT_TOKEN: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; }
-interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{file_id:string;width:number;height:number}>; from?:{id:number}; chat?:{id:number}; }
-interface TelegramCallback { id:string; data?:string; from:{id:number}; message?:{chat:{id:number};message_id:number}; }
+interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{file_id:string;width:number;height:number}>; from?:{id?:number}; chat?:{id?:number}; }
+interface TelegramCallback { id:string; data?:string; from:{id?:number}; message?:{chat:{id?:number};message_id:number}; }
 interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCallback; }
 type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
 type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; };
@@ -39,7 +39,7 @@ function propertyInput(session:StoredGuidedSession){
 export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedEnv):Promise<Result>{
  const msg=update.message, cb=update.callback_query;
  if(cb){
-  const chatId=cb.message?.chat.id;if(typeof chatId!=="number"||typeof cb.data!=="string")return {handled:true,callbackId:cb.id};
+  const chatId=cb.message?.chat.id;if(typeof cb.from.id!=="number"||typeof chatId!=="number"||typeof cb.data!=="string")return {handled:true,callbackId:cb.id};
   if(cb.data.startsWith("o:")){
    const officeId=cb.data.slice(2);const offices=await listWritableRegistrationOffices(env.DB,cb.from.id);
    const office=offices.find(x=>x.id===officeId);
