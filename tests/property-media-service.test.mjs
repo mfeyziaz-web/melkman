@@ -118,8 +118,8 @@ function ingestDb(existingMedia = null, initialRow = null) {
             return { meta: { changes: 0 } };
           }
           if (sql.startsWith("INSERT INTO property_media")) {
-            const [id, officeId, propertyId, fileId, kind, archiveId, position, createdAt, chatId, messageId, token] = values;
-            if (row && row.status === "pending" && row.lease_token === token &&
+            const [id, officeId, propertyId, fileId, kind, archiveId, position, createdAt, chatId, messageId, token, now] = values;
+            if (row && row.status === "pending" && row.lease_token === token && row.lease_expires_at > now &&
                 row.office_id === officeId && row.property_id === propertyId &&
                 row.source_chat_id === chatId && row.source_message_id === messageId) {
               insertedMedia = { id, office_id: officeId, property_id: propertyId, telegram_file_id: fileId };
@@ -128,8 +128,8 @@ function ingestDb(existingMedia = null, initialRow = null) {
             return { meta: { changes: 0 } };
           }
           if (sql.includes("SET status = 'completed'")) {
-            const [fileId, archiveId, now, officeId, propertyId, chatId, messageId, token, mediaId] = values;
-            if (row && row.status === "pending" && row.lease_token === token &&
+            const [fileId, archiveId, now, officeId, propertyId, chatId, messageId, token, mediaId, leaseNow] = values;
+            if (row && row.status === "pending" && row.lease_token === token && row.lease_expires_at > leaseNow &&
                 row.office_id === officeId && row.property_id === propertyId &&
                 row.source_chat_id === chatId && row.source_message_id === messageId &&
                 insertedMedia?.id === mediaId) {
@@ -234,6 +234,21 @@ test("a stale lease token cannot finalize a Telegram media claim", async () => {
   if (claim.status !== "claimed") return;
   const result = await completeTelegramMediaIngest(db, "office-a", "p1", 12345, 123, 462, "stale-token", {
     telegramFileId: "archived-file", mediaKind: "photo", archiveMessageId: "archive-902"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(db.row.status, "pending");
+  assert.equal(db.insertedMedia, null);
+});
+
+
+test("an expired lease cannot finalize even if it has not yet been reclaimed", async () => {
+  const db = ingestDb();
+  const claim = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 463);
+  assert.equal(claim.status, "claimed");
+  if (claim.status !== "claimed") return;
+  db.row.lease_expires_at = new Date(Date.now() - 1_000).toISOString();
+  const result = await completeTelegramMediaIngest(db, "office-a", "p1", 12345, 123, 463, claim.leaseToken, {
+    telegramFileId: "late-archive", mediaKind: "photo", archiveMessageId: "archive-903"
   });
   assert.equal(result.ok, false);
   assert.equal(db.row.status, "pending");
