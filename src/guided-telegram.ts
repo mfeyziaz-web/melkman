@@ -129,7 +129,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   const archived=await copyTelegramPhotoToArchive(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_ARCHIVE_CHAT_ID,msg.photo);
   if(!archived.ok)return {handled:true,chatId,text:archived.message};
-  const saved=await registerPropertyMedia(env.DB,session.officeId,userId,session.propertyId,{telegramFileId:archived.archived.fileId,mediaKind:"photo",archiveMessageId:archived.archived.archiveMessageId,sourceChatId:chatId,sourceMessageId:msg.message_id});
+  const saved=await registerPropertyMedia(env.DB,session.officeId,userId,session.propertyId,{telegramFileId:archived.archived.fileId,mediaKind:"photo",archiveMessageId:archived.archived.archiveMessageId,...(typeof msg.message_id==="number"?{sourceChatId:chatId,sourceMessageId:msg.message_id}:{})});
   return {handled:true,chatId,text:saved.ok?"عکس ذخیره و به همین پرونده متصل شد. عکس بعدی را ارسال کنید.":"عکس در آرشیو است، اما اتصال به پرونده ناموفق بود؛ شناسه پیام آرشیو: "+archived.archived.archiveMessageId};
  }
  if(session.step==="photos"&&text==="اتمام عکس‌ها"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
