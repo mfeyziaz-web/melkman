@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS property_registration_sessions (
   property_id TEXT,
   step NOT NULL CHECK (step IN (
     'deal_type', 'property_type', 'neighborhood', 'area_sqm',
-    'bedrooms', 'price', 'rent_monthly', 'description', 'photos', 'review'
+    'bedrooms', 'price', 'rent_monthly', 'description', 'review', 'creating', 'photos'
   )),
   draft_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(draft_json)),
   created_at TEXT NOT NULL,
