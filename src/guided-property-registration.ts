@@ -25,6 +25,7 @@ export function guidedOptions(step: GuidedStep): Array<{ value: string; label: s
 }
 export function advanceGuidedRegistration(session: GuidedSession, raw: string): TransitionResult {
   const value = raw.trim();
+  const normalizedNumber = (input: string) => input.replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replaceAll(",", "").replaceAll("٬", "");
   const draft = { ...session.draft };
   let step: GuidedStep;
   if (session.step === "deal_type") {
@@ -37,7 +38,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     if (!value || value.length > 100) return { ok: false, message: "نام محله را وارد کنید؛ حداکثر ۱۰۰ نویسه." };
     draft.neighborhood = value; step = "area_sqm";
   } else if (session.step === "area_sqm") {
-    const number = Number(value.replaceAll(",", "").replaceAll("٬", ""));
+    const number = Number(normalizedNumber(value));
     if (!value || !Number.isFinite(number) || number <= 0 || number > 1000000) return { ok: false, message: "متراژ را به‌صورت عدد مثبت، مثل ۹۵، وارد کنید." };
     draft.areaSqm = number; step = "bedrooms";
   } else if (session.step === "bedrooms") {
