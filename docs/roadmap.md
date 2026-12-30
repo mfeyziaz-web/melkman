@@ -43,6 +43,7 @@
 - [ ] Add Telegram customer workflows only after all customer-data release gates pass.
 - [x] Add office-scoped property media reference service and automated access tests.
 - [x] Implement Telegram private-channel photo copy flow and persist returned file IDs only after archive confirmation.
+- [x] Add office-scoped Telegram command to view saved property photos with access tests.
 - [ ] Configure the private archive channel ID as a Worker secret and verify an end-to-end upload after deployment.
 
 ## Phase 4 — Matching and listings
