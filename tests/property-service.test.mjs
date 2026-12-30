@@ -227,7 +227,7 @@ test("guided property update maps bedroom and price fields to database columns",
   };
   const result = await updateProperty(db, "office-a", 123, "property-1", { bedrooms: 2, priceTotalIrr: 50000000000 });
   assert.equal(result.ok, true);
-  assert.match(db.calls[1].sql, /bedrooms = \\?1/);
-  assert.match(db.calls[1].sql, /price_total_irr = \\?2/);
+  assert.ok(db.calls[1].sql.includes("bedrooms = ?1"));
+  assert.ok(db.calls[1].sql.includes("price_total_irr = ?2"));
   assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, 50000000000]);
 });
