@@ -57,7 +57,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   if(action==="yes"&&session.step==="review"){
    if(!await claimGuidedReview(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"این تأیید قبلاً پردازش شده یا جلسه تغییر کرده است."};
    const created=await createProperty(env.DB,session.officeId,cb.from.id,propertyInput(session));
-   if(!created.ok){session.step="review";await saveGuidedSession(env.DB,cb.from.id,session);return {handled:true,chatId,callbackId:cb.id,text:created.message};}
+   if(!created.ok){session.step="review";const restored=await saveGuidedSession(env.DB,cb.from.id,session);return {handled:true,chatId,callbackId:cb.id,text:restored?created.message:"ساخت پیش‌نویس ناموفق بود و بازیابی مرحله هم ذخیره نشد؛ لطفاً از ادامهٔ ثبت خودداری کنید و به مدیر اطلاع دهید."};}
    session.propertyId=created.id;session.step="photos";
    if(!await saveGuidedSession(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ساخته شد، اما ذخیرهٔ مرحلهٔ عکس ناموفق بود. شناسه ملک: "+created.id};
    return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد. شناسه داخلی: "+created.id+"\n"+promptFor(session),keyboard:nextKeyboard(session)};
@@ -65,7 +65,8 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
   if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="description")){
    const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
-   Object.assign(session,advanced.session);await saveGuidedSession(env.DB,cb.from.id,session);
+   Object.assign(session,advanced.session);const saved=await saveGuidedSession(env.DB,cb.from.id,session);
+   if(!saved)return {handled:true,chatId,callbackId:cb.id,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
    return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
   }
   if(session.step==="deal_type"||session.step==="property_type"){
@@ -100,7 +101,8 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const advanced=advanceGuidedRegistration(session,text);
  if(!advanced.ok)return {handled:true,chatId,text:advanced.message,keyboard:nextKeyboard(session)};
  Object.assign(session,advanced.session);
- await saveGuidedSession(env.DB,userId,session);
+ const saved=await saveGuidedSession(env.DB,userId,session);
+ if(!saved)return {handled:true,chatId,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
  if(session.step==="review")return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
  return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
 }
