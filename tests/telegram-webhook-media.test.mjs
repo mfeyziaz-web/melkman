@@ -164,3 +164,24 @@ test("property photos command refuses suspended members before sending photos", 
     assert.equal(requests.some(url => url.endsWith("/sendPhoto") || url.endsWith("/sendMediaGroup")), false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("archive upload failure does not create a property media database reference", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    requests.push(url);
+    if (url.endsWith("/sendPhoto")) return Response.json({ ok: false, description: "archive unavailable" });
+    return Response.json({ ok: true, result: { message_id: 701 } });
+  };
+  try {
+    const db = mockDb();
+    const response = await invoke(photoUpdate(), db);
+    assert.equal(response.status, 200);
+    assert.equal(requests.filter(url => url.endsWith("/sendPhoto")).length, 1);
+    assert.equal(db.calls.some(call => call.sql.includes("INSERT INTO property_media")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
