@@ -91,7 +91,7 @@ test("does not report success when an idempotent media insert was ignored withou
 });
 
 
-function ingestDb() {
+function ingestDb(existingMedia = null) {
   let row = null;
   const db = {
     get row() { return row; },
@@ -128,7 +128,7 @@ function ingestDb() {
         },
         async first() {
           if (sql.includes("SELECT status, lease_token")) return row;
-          if (sql.includes("SELECT id FROM property_media")) return null;
+          if (sql.includes("SELECT id FROM property_media")) return existingMedia;
           return null;
         }
       };
@@ -165,4 +165,12 @@ test("an unexpired Telegram media lease rejects duplicate claims", async () => {
   const second = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 458);
   assert.equal(first.status, "claimed");
   assert.equal(second.status, "busy");
+});
+
+
+test("recognizes a previously indexed Telegram source photo before creating a new lease", async () => {
+  const db = ingestDb({ id: "media-from-before-lease-table" });
+  const result = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 459);
+  assert.deepEqual(result, { status: "completed", mediaId: "media-from-before-lease-table" });
+  assert.equal(db.row, null);
 });
