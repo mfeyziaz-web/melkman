@@ -3,8 +3,8 @@ import { createProperty, generateListingDraft, listProperties, searchProperties,
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.ts";
 import { matchPropertiesToRequirement } from "./property-matching.ts";
 import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
-import { canAttachPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
-import { copyTelegramPhotoToArchive, type TelegramPhotoSize } from "./telegram-media-archive.ts";
+import { canAttachPropertyMedia, listPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
+import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
@@ -162,6 +162,7 @@ function commandHelp(): string {
     "/properties شناسه‌دفتر — نمایش املاک دفتر",
     "/draftlisting شناسه‌دفتر شناسه‌ملک — ساخت متن پیش‌نویس آگهی از اطلاعات ثبت‌شده",
     "/addphoto شناسه‌دفتر شناسه‌ملک — همراه عکس ملک ارسال کنید تا در آرشیو خصوصی ذخیره شود",
+    "/propertyphotos شناسه‌دفتر شناسه‌ملک — مشاهدهٔ حداکثر ۱۰ عکس ثبت‌شدهٔ ملک",
     "/searchproperties دفتر status=active;deal=sale;type=apartment;area_min=70;area_max=120;neighborhood=سعادت‌آباد — جست‌وجوی فیلترشده",
     "/editproperty دفتر ملک code=TEH-002;area=95;neighborhood=جنت‌آباد — ویرایش مشخصات ملک",
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
@@ -176,7 +177,7 @@ function commandHelp(): string {
     "نقش‌ها: owner, admin, agent, finance, read_only"
   ].join("\n");
 }
-async function handleCommand(text: string, telegramUserId: number, env: Env): Promise<string> {
+async function handleCommand(text: string, telegramUserId: number, chatId: number, env: Env): Promise<string> {
   const { command, argument } = parseCommand(text);
   if (command === "/start" || command === "/help") return commandHelp();
   if (!env.DB) return "پایگاه دادهٔ اختصاصی MELKMAN در دسترس نیست.";
@@ -218,6 +219,19 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     }
     const result = await generateListingDraft(db, officeId, telegramUserId, propertyId);
     return result.ok ? result.text : result.message;
+  }
+  if (command === "/propertyphotos") {
+    const parts = argument.split(/\\s+/).filter(Boolean);
+    const [officeId = "", propertyId = ""] = parts;
+    if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) return "نمونه: /propertyphotos شناسه‌دفتر شناسه‌ملک";
+    const result = await listPropertyMedia(db, officeId, telegramUserId, propertyId);
+    if (!result.ok) return result.message;
+    const photos = result.media.filter(item => item.media_kind === "photo");
+    if (!photos.length) return "برای این ملک عکسی ثبت نشده است.";
+    const selected = photos.slice(0, 10);
+    const sent = await sendArchivedPhotoAlbum(env.TELEGRAM_BOT_TOKEN ?? "", chatId, selected.map(item => item.telegram_file_id));
+    if (!sent.ok) return sent.message;
+    return photos.length > 10 ? "۱۰ عکس نخست ارسال شد. تعداد کل عکس‌های ثبت‌شده: " + photos.length : "تعداد " + sent.sent + " عکس ثبت‌شده ارسال شد.";
   }
   if (command === "/searchproperties") {
     const match = argument.match(/^(\S+)(?:\s+([\s\S]*))?$/);
@@ -391,7 +405,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   try {
     let reply: string;
     if (typeof text === "string") {
-      reply = await handleCommand(text, telegramUserId, env);
+      reply = await handleCommand(text, telegramUserId, chatId, env);
     } else if (typeof caption === "string" && Array.isArray(message?.photo) && typeof message?.message_id === "number") {
       const parsed = parseCommand(caption);
       const parts = parsed.argument.split(/\s+/).filter(Boolean);
