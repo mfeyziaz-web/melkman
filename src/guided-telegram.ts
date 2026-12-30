@@ -105,8 +105,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const chatId=msg.chat.id,userId=msg.from.id;
  const text=msg.text?.trim();
  if(msg.chat.type!=="private"){
-  const hasSession=await loadGuidedSession(env.DB,userId);
-  if(text==="/start"||text==="ثبت ملک جدید"||hasSession)return {handled:true};
+  if(text==="/start"||text==="ثبت ملک جدید")return {handled:true};
   return {handled:false};
  }
  if(text==="/start"||text==="ثبت ملک جدید"){
