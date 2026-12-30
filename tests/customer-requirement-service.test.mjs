@@ -100,6 +100,8 @@ test("updates a requirement atomically within one office and audits the change",
   assert.ok(db.calls[1].sql.includes("WHERE office_id = ?12 AND id = ?13 AND EXISTS"));
   assert.deepEqual(db.calls[1].values.slice(-2), ["office-a", "req-a"]);
   assert.match(db.calls[2].sql, /customer_requirement\.updated/);
+  assert.match(db.calls[2].sql, /JOIN customers c ON c\.office_id = r\.office_id AND c\.id = r\.customer_id/);
+  assert.match(db.calls[2].sql, /c\.status = 'active'/);
 });
 
 test("rejects invalid updates and denies finance/read-only members", async () => {
