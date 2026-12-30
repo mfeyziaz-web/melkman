@@ -2,6 +2,7 @@ import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access
 import { createProperty, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.js";
 import { matchPropertiesToRequirement } from "./property-matching.js";
+import { parseEditRequirementArguments } from "./customer-requirement-command.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
@@ -276,33 +277,9 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     return result.ok ? "نیازمندی مشتری ثبت شد. شناسه: " + result.id : result.message;
   }
   if (command === "/editrequirement") {
-    const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
-    const officeId = match?.[1] ?? "";
-    const requirementId = match?.[2] ?? "";
-    if (!/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(requirementId)) {
-      return "نمونه: /editrequirement شناسه‌دفتر شناسه‌نیازمندی deal=rent;areas=ونک|جردن;budget_max=300000000";
-    }
-    const values = parseKeyValues(match?.[3] ?? "");
-    if (!values || !values.deal) return "نوع معامله الزامی است؛ تمام معیارها را با ; جدا کنید.";
-    const allowed = new Set(["deal", "types", "areas", "area_min", "area_max", "budget_min", "budget_max", "bedrooms", "move_in"]);
-    if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از فیلدهای نیازمندی ناشناخته است.";
-    const parseOptionalNumber = (value: string | undefined) => value === undefined || value === "" ? null : Number(value);
-    const input: CustomerRequirementInput = {
-      dealType: values.deal as CustomerRequirementInput["dealType"],
-      propertyTypes: values.types ? values.types.split(",").map(value => value.trim()) as CustomerRequirementInput["propertyTypes"] : [],
-      areas: values.areas ? values.areas.split("|").map(value => value.trim()) : [],
-      areaMinSqm: parseOptionalNumber(values.area_min),
-      areaMaxSqm: parseOptionalNumber(values.area_max),
-      budgetMinIrr: parseOptionalNumber(values.budget_min),
-      budgetMaxIrr: parseOptionalNumber(values.budget_max),
-      bedroomsMin: parseOptionalNumber(values.bedrooms),
-      moveInDate: values.move_in || null
-    };
-    for (const key of ["area_min", "area_max", "budget_min", "budget_max", "bedrooms"]) {
-      const value = values[key];
-      if (value !== undefined && value !== "" && !Number.isFinite(Number(value))) return "مقادیر متراژ، بودجه و اتاق باید عدد معتبر باشند.";
-    }
-    const result = await updateCustomerRequirement(db, officeId, telegramUserId, requirementId, input);
+    const parsed = parseEditRequirementArguments(argument);
+    if (!parsed.ok) return parsed.message;
+    const result = await updateCustomerRequirement(db, parsed.officeId, telegramUserId, parsed.requirementId, parsed.input);
     return result.ok ? "نیازمندی با موفقیت به‌روزرسانی شد." : result.message;
   }
   if (command === "/requirements") {
