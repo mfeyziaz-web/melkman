@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startGuidedRegistration, advanceGuidedRegistration, guidedReviewText, isGuidedSessionExpired } from "../src/guided-property-registration.ts";
+import { startGuidedRegistration, advanceGuidedRegistration, guidedReviewText, isGuidedSessionExpired, goBackGuidedRegistration } from "../src/guided-property-registration.ts";
 test("guided registration advances through validated steps without exposing IDs", () => {
   let s = startGuidedRegistration("office-internal-id", 1000);
   const inputs = ["sale", "apartment", "سعادت‌آباد", "۹۵", "2", "50000000000", "نورگیر و پارکینگ"];
@@ -28,4 +28,19 @@ test("Persian and Arabic digits are normalized for bedrooms and price", () => {
   const price = advanceGuidedRegistration({ ...bedrooms.session, step: "price" }, "۵۰٬۰۰۰٬۰۰۰");
   assert.equal(price.ok, true);
   if (price.ok) assert.equal(price.session.draft.priceIrr, 50000000);
+});
+
+test("guided registration can return one step without losing entered values", () => {
+  let s = startGuidedRegistration("office-1");
+  for (const value of ["sale", "apartment", "ونک", "۱۲۰"]) {
+    const result = advanceGuidedRegistration(s, value);
+    assert.equal(result.ok, true);
+    if (result.ok) s = result.session;
+  }
+  assert.equal(s.step, "bedrooms");
+  const previous = goBackGuidedRegistration(s);
+  assert.ok(previous);
+  assert.equal(previous.step, "area_sqm");
+  assert.equal(previous.draft.areaSqm, 120);
+  assert.equal(goBackGuidedRegistration(startGuidedRegistration("office-1")), null);
 });
