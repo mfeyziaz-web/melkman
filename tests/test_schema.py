@@ -172,9 +172,12 @@ class SchemaTests(unittest.TestCase):
         self.assertTrue(any("idx_properties_office_status_deal_updated" in str(row) for row in plan), plan)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
+    def test_guided_registration_session_accepts_creating_state(self):
+        self.db.execute(
+            """INSERT INTO property_registration_sessions
+               (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+               VALUES ('tg-100', 'office-a', 'creating-token', 'creating', '{}', 'now', 'now', '2099-01-01')"""
+        )
 
     def test_guided_registration_session_requires_existing_office(self):
         with self.assertRaises(sqlite3.IntegrityError):
@@ -218,3 +221,7 @@ if __name__ == "__main__":
                    (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
                    VALUES ('tg-300', 'office-b', 'same-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
             )
+
+
+if __name__ == "__main__":
+    unittest.main()
