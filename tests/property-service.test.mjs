@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPropertySearchStatement, searchProperties, validatePropertyInput, validatePropertyUpdate } from "../src/property-service.ts";
+import { buildPropertySearchStatement, createProperty, searchProperties, updateProperty, updatePropertyStatus, validatePropertyInput, validatePropertyUpdate } from "../src/property-service.ts";
 
 const valid = {
   propertyCode: "TEH-001",
@@ -87,4 +87,83 @@ test("rejects contradictory area filters", async () => {
   const result = await searchProperties(db, "office-a", 123, { areaMinSqm: 120, areaMaxSqm: 70 });
   assert.equal(result.ok, false);
   assert.equal(db.calls.length, 0);
+});
+
+
+function mutationDb(changes = [1, 1]) {
+  const calls = [];
+  return {
+    calls,
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; }
+      };
+      calls.push({ sql, statement });
+      return statement;
+    },
+    async batch(statements) {
+      return statements.map((statement, index) => ({
+        meta: { changes: changes[index] ?? 0 }
+      }));
+    }
+  };
+}
+
+test("creates a property and audit event in one office-scoped D1 batch", async () => {
+  const db = mutationDb();
+  db.prepare = ((original) => (sql) => {
+    const statement = original(sql);
+    if (sql.includes("FROM users u JOIN office_memberships")) {
+      statement.first = async () => ({ user_id: "user-1", role: "owner", status: "active" });
+    }
+    return statement;
+  })(db.prepare.bind(db));
+  const result = await createProperty(db, "office-a", 123, valid);
+  assert.equal(result.ok, true);
+  assert.equal(db.calls.length, 3);
+  assert.ok(db.calls[1].sql.includes("INSERT INTO properties"));
+  assert.ok(db.calls[2].sql.includes("WHERE EXISTS (SELECT 1 FROM properties WHERE office_id = ?2 AND id = ?4)"));
+});
+
+test("property edit and status changes batch their audit events", async () => {
+  const makeDb = () => {
+    const db = mutationDb();
+    const original = db.prepare.bind(db);
+    db.prepare = (sql) => {
+      const statement = original(sql);
+      if (sql.includes("FROM users u JOIN office_memberships")) {
+        statement.first = async () => ({ user_id: "user-1", role: "admin", status: "active" });
+      }
+      return statement;
+    };
+    return db;
+  };
+  const edited = makeDb();
+  const editResult = await updateProperty(edited, "office-a", 123, "property-1", { areaSqm: 90 });
+  assert.equal(editResult.ok, true);
+  assert.equal(edited.calls.length, 3);
+  assert.ok(edited.calls[1].sql.includes("UPDATE properties"));
+  assert.ok(edited.calls[2].sql.includes("property.updated"));
+
+  const statusDb = makeDb();
+  const statusResult = await updatePropertyStatus(statusDb, "office-a", 123, "property-1", "active");
+  assert.equal(statusResult.ok, true);
+  assert.equal(statusDb.calls.length, 3);
+  assert.ok(statusDb.calls[2].sql.includes("property.status_changed"));
+});
+
+test("does not report success when the property update did not change a row", async () => {
+  const db = mutationDb([0, 0]);
+  const original = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = original(sql);
+    if (sql.includes("FROM users u JOIN office_memberships")) {
+      statement.first = async () => ({ user_id: "user-1", role: "owner", status: "active" });
+    }
+    return statement;
+  };
+  const result = await updatePropertyStatus(db, "office-a", 123, "missing-property", "active");
+  assert.equal(result.ok, false);
+  assert.match(result.message, /پیدا نشد/);
 });
