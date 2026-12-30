@@ -1,6 +1,6 @@
 export type GuidedDealType = "sale" | "rent" | "mortgage" | "participation" | "pre_sale";
 export type GuidedPropertyType = "apartment" | "house" | "land" | "commercial" | "office" | "industrial" | "other";
-export type GuidedStep = "deal_type" | "property_type" | "neighborhood" | "area_sqm" | "bedrooms" | "price" | "description" | "review" | "photos";
+export type GuidedStep = "deal_type" | "property_type" | "neighborhood" | "area_sqm" | "bedrooms" | "price" | "rent_monthly" | "description" | "review" | "photos";
 export interface GuidedPropertyDraft {
   dealType?: GuidedDealType; propertyType?: GuidedPropertyType; neighborhood?: string;
   areaSqm?: number; bedrooms?: number; priceIrr?: number; mortgageIrr?: number; rentMonthlyIrr?: number;
@@ -49,10 +49,18 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     if (value !== "رد کردن") {
       const number = Number(normalizedNumber(value));
       if (!Number.isSafeInteger(number) || number < 0) return { ok: false, message: "مبلغ را به ریال و به‌صورت عدد صحیح وارد کنید یا «رد کردن» را بزنید." };
-      if (session.draft.dealType === "rent") draft.rentMonthlyIrr = number;
+      if (session.draft.dealType === "rent") draft.mortgageIrr = number;
       else if (session.draft.dealType === "mortgage") draft.mortgageIrr = number;
       else draft.priceIrr = number;
     } else { delete draft.priceIrr; delete draft.mortgageIrr; delete draft.rentMonthlyIrr; }
+    delete draft.description;
+    step = session.draft.dealType === "rent" ? "rent_monthly" : "description";
+  } else if (session.step === "rent_monthly") {
+    if (value !== "رد کردن") {
+      const number = Number(normalizedNumber(value));
+      if (!Number.isSafeInteger(number) || number < 0) return { ok: false, message: "اجاره ماهانه را به ریال و به‌صورت عدد صحیح وارد کنید یا «رد کردن» را بزنید." };
+      draft.rentMonthlyIrr = number;
+    } else delete draft.rentMonthlyIrr;
     delete draft.description;
     step = "description";
   } else if (session.step === "description") {
@@ -62,7 +70,8 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
   const prompts: Record<GuidedStep, string> = {
     deal_type: "نوع معامله را انتخاب کنید.", property_type: "نوع ملک را انتخاب کنید.", neighborhood: "نام محله را بنویسید.",
     area_sqm: "متراژ ملک چند مترمربع است؟", bedrooms: "چند اتاق خواب دارد؟ (یا رد کردن)",
-    price: session.draft.dealType === "rent" ? "اجاره ماهانه به ریال چقدر است؟ (یا رد کردن)" : session.draft.dealType === "mortgage" ? "مبلغ رهن به ریال چقدر است؟ (یا رد کردن)" : "قیمت کل به ریال چقدر است؟ (یا رد کردن)",
+    price: session.draft.dealType === "rent" ? "مبلغ ودیعه یا رهن به ریال چقدر است؟ (یا رد کردن)" : session.draft.dealType === "mortgage" ? "مبلغ رهن به ریال چقدر است؟ (یا رد کردن)" : "قیمت کل به ریال چقدر است؟ (یا رد کردن)",
+    rent_monthly: "اجاره ماهانه به ریال چقدر است؟ (یا رد کردن)",
     description: "توضیحات تکمیلی را بنویسید یا رد کردن را ارسال کنید.", review: "اطلاعات آمادهٔ بررسی است.", photos: "عکس‌های ملک را ارسال کنید.",
   };
   return { ok: true, session: { ...session, step, draft }, prompt: prompts[step] };
@@ -72,13 +81,13 @@ export function guidedReviewText(session: GuidedSession): string {
   return ["لطفاً اطلاعات ملک را بررسی کنید:", `معامله: ${d.dealType ? labels[d.dealType] : "—"}`,
     `نوع ملک: ${d.propertyType ? labels[d.propertyType] : "—"}`, `محله: ${d.neighborhood ?? "—"}`,
     `متراژ: ${d.areaSqm ?? "—"} متر`, `اتاق خواب: ${d.bedrooms ?? "ثبت نشده"}`,
-    `مبلغ (ریال): ${d.rentMonthlyIrr ?? d.mortgageIrr ?? d.priceIrr ?? "ثبت نشده"}`,
+    `قیمت کل (ریال): ${d.priceIrr ?? "ثبت نشده"}`, `ودیعه/رهن (ریال): ${d.mortgageIrr ?? "ثبت نشده"}`, `اجاره ماهانه (ریال): ${d.rentMonthlyIrr ?? "ثبت نشده"}`,
     `توضیحات: ${d.description ?? "ثبت نشده"}`, "با تأیید شما، پرونده به‌صورت پیش‌نویس ساخته می‌شود."].join("\n");
 }
 export function goBackGuidedRegistration(session: GuidedSession): GuidedSession | null {
   const previous: Partial<Record<GuidedStep, GuidedStep>> = {
     property_type: "deal_type", neighborhood: "property_type", area_sqm: "neighborhood",
-    bedrooms: "area_sqm", price: "bedrooms", description: "price", review: "description"
+    bedrooms: "area_sqm", price: "bedrooms", rent_monthly: "price", description: session.draft.dealType === "rent" ? "rent_monthly" : "price", review: "description"
   };
   const step = previous[session.step];
   return step ? { ...session, step } : null;
