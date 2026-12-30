@@ -32,6 +32,16 @@ function canWrite(member: Membership | null): boolean {
   return member !== null && member.status === "active" &&
     (member.role === "owner" || member.role === "admin" || member.role === "agent");
 }
+export async function canAttachPropertyMedia(
+  db: D1Database, officeId: string, telegramUserId: number, propertyId: string
+): Promise<boolean> {
+  const member = await membershipFor(db, officeId, telegramUserId);
+  if (!canWrite(member)) return false;
+  const property = await db.prepare("SELECT id FROM properties WHERE office_id = ?1 AND id = ?2 LIMIT 1")
+    .bind(officeId, propertyId).first<{ id: string }>();
+  return property !== null;
+}
+
 export function validatePropertyMediaInput(input: PropertyMediaInput): string | null {
   if (!input.telegramFileId.trim() || input.telegramFileId.length > 512) return "شناسه فایل تلگرام معتبر نیست.";
   if (!MEDIA_KINDS.includes(input.mediaKind)) return "نوع رسانه معتبر نیست.";
