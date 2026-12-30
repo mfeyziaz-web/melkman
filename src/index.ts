@@ -1,5 +1,5 @@
 import { canChangeMemberRole, canInviteRole, isActiveMembership } from "./access-policy.js";
-import { createProperty, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
+import { createProperty, generateListingDraft, listProperties, searchProperties, updateProperty, updatePropertyStatus, type DealType, type PropertyStatus, type PropertyType } from "./property-service.js";
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.js";
 import { matchPropertiesToRequirement } from "./property-matching.js";
 import { parseEditRequirementArguments } from "./customer-requirement-command.js";
@@ -152,6 +152,7 @@ function commandHelp(): string {
     "/myoffices — نمایش دفترها و شناسهٔ آن‌ها",
     "/newproperty دفتر کد sale apartment [متراژ] [محله] — ثبت پیش‌نویس ملک",
     "/properties شناسه‌دفتر — نمایش املاک دفتر",
+    "/draftlisting شناسه‌دفتر شناسه‌ملک — ساخت متن پیش‌نویس آگهی از اطلاعات ثبت‌شده",
     "/searchproperties دفتر status=active;deal=sale;type=apartment;area_min=70;area_max=120;neighborhood=سعادت‌آباد — جست‌وجوی فیلترشده",
     "/editproperty دفتر ملک code=TEH-002;area=95;neighborhood=جنت‌آباد — ویرایش مشخصات ملک",
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
@@ -199,6 +200,15 @@ async function handleCommand(text: string, telegramUserId: number, env: Env): Pr
     return ["فهرست املاک:", ...result.rows.map((p, i) =>
       `${i + 1}. ${p.property_code} | ${p.deal_type} | ${p.property_type} | ${p.status}${p.area_sqm ? " | " + p.area_sqm + " متر" : ""}${p.neighborhood ? " | " + p.neighborhood : ""}\nشناسه: ${p.id}`
     )].join("\n\n");
+  }
+  if (command === "/draftlisting") {
+    const parts = argument.split(/\\s+/).filter(Boolean);
+    const [officeId = "", propertyId = ""] = parts;
+    if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
+      return "نمونه: /draftlisting شناسه‌دفتر شناسه‌ملک";
+    }
+    const result = await generateListingDraft(db, officeId, telegramUserId, propertyId);
+    return result.ok ? result.text : result.message;
   }
   if (command === "/searchproperties") {
     const match = argument.match(/^(\S+)(?:\s+([\s\S]*))?$/);
