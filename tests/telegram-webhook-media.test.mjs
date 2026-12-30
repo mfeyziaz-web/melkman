@@ -138,7 +138,7 @@ test("property photos command sends only office-scoped archived photos", async (
       { id: "m1", property_id: propertyId, telegram_file_id: "archived-1", media_kind: "photo", archive_message_id: "501", position: 0, created_at: "2026-01-01" },
       { id: "m2", property_id: propertyId, telegram_file_id: "archived-2", media_kind: "photo", archive_message_id: "502", position: 1, created_at: "2026-01-02" },
       { id: "m3", property_id: propertyId, telegram_file_id: "doc-1", media_kind: "document", archive_message_id: "503", position: 2, created_at: "2026-01-03" }
-    ], "suspended");
+    ]);
     const response = await invoke({ message: { text: `/propertyphotos ${officeId} ${propertyId}`, from: { id: 12345 }, chat: { id: 12345 } } }, db);
     assert.equal(response.status, 200);
     const album = requests.find(item => item.url.endsWith("/sendMediaGroup"));
