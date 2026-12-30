@@ -65,7 +65,7 @@ export async function loadGuidedSession(
   try { draft = JSON.parse(row.draft_json); } catch { return null; }
   if (typeof draft !== "object" || draft === null || Array.isArray(draft)) return null;
   return { officeId: row.office_id, callbackToken: row.callback_token, propertyId: row.property_id ?? undefined,
-    step: row.step, draft, expiresAt: row.expires_at };
+    step: row.step, draft, expiresAt: row.expires_at, updatedAt: row.updated_at };
 }
 
 export async function saveGuidedSession(
