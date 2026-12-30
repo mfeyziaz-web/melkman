@@ -23,6 +23,7 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 - Session expires after 24 hours; expired sessions are cleaned up lazily on access.
 - Draft data is validated at every step. Never trust callback data as authorization; re-check active office membership before each state transition and before persistence.
 - Registration-step callbacks use a random, unguessable session token mapped to server-side state. Office-selection callbacks currently contain an office ID, but every selection is re-authorized against active writable membership. Property IDs are not placed in callback data.
+- Confirmation atomically claims the session into a `creating` state before property creation. Concurrent `/start` or stale callbacks do not reset the session while creation is in progress; recovery checks the deterministic property code and only reopens confirmation after a two-minute stale window.
 - The final property remains `draft`; publishing is a separate, explicitly authorized operation.
 - Photo uploads are accepted only in the `photos` step and are attached to the session's exact office/property. Do not attach photos to whichever property was most recently created globally.
 - Preserve existing slash commands while guided flow is introduced.
@@ -32,7 +33,7 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 
 - Implemented: Persian guided flow, office access checks, resumable sessions, review/confirmation, draft creation, and Telegram photo archiving.
 - Implemented: rent deals collect and store deposit and monthly rent as separate values, with separate review lines and skip/back support.
-- Follow-up: end-to-end Telegram handler tests, duplicate archive-copy race mitigation, and security hardening of the public webhook-registration bootstrap route.
+- Follow-up: broader end-to-end Telegram handler tests, duplicate archive-copy race mitigation, and security hardening of the public webhook-registration bootstrap route.
 
 ## Implementation plan
 
@@ -40,7 +41,7 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 2. Add and test a typed registration state machine and persistence helpers.
 3. Extend Telegram update parsing to support callback queries and inline keyboards.
 4. Route ordinary text/photo messages through the active session before legacy command fallback.
-5. Add broader integration tests for office isolation, expired sessions, invalid transitions, duplicate callbacks, invalid numeric input, and photo attachment; the current tests do not yet cover the full Telegram handler end-to-end.
+5. Add broader integration tests for office isolation, expired sessions, invalid transitions, duplicate callbacks, invalid numeric input, and photo attachment; current Telegram handler tests still do not cover the full private-chat flow end-to-end.
 6. Run CI. Do not deploy production until the user explicitly approves the production deployment.
 
 ## Acceptance criteria
