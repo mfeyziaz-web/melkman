@@ -1,0 +1,74 @@
+export type GuidedDealType = "sale" | "rent" | "mortgage" | "participation" | "pre_sale";
+export type GuidedPropertyType = "apartment" | "house" | "land" | "commercial" | "office" | "industrial" | "other";
+export type GuidedStep = "deal_type" | "property_type" | "neighborhood" | "area_sqm" | "bedrooms" | "price" | "description" | "review" | "photos";
+export interface GuidedPropertyDraft {
+  dealType?: GuidedDealType; propertyType?: GuidedPropertyType; neighborhood?: string;
+  areaSqm?: number; bedrooms?: number; priceIrr?: number; mortgageIrr?: number; rentMonthlyIrr?: number;
+  description?: string;
+}
+export interface GuidedSession { officeId: string; step: GuidedStep; draft: GuidedPropertyDraft; expiresAt: string; }
+export type TransitionResult = { ok: true; session: GuidedSession; prompt: string } | { ok: false; message: string };
+const DEALS: GuidedDealType[] = ["sale", "rent", "mortgage", "participation", "pre_sale"];
+const TYPES: GuidedPropertyType[] = ["apartment", "house", "land", "commercial", "office", "industrial", "other"];
+const labels: Record<GuidedDealType | GuidedPropertyType, string> = {
+  sale: "فروش", rent: "رهن و اجاره", mortgage: "رهن کامل", participation: "مشارکت", pre_sale: "پیش‌فروش",
+  apartment: "آپارتمان", house: "خانه", land: "زمین", commercial: "تجاری", office: "اداری", industrial: "صنعتی", other: "سایر"
+};
+export function startGuidedRegistration(officeId: string, now = Date.now()): GuidedSession {
+  return { officeId, step: "deal_type", draft: {}, expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString() };
+}
+export function isGuidedSessionExpired(session: GuidedSession, now = Date.now()): boolean { return Date.parse(session.expiresAt) <= now; }
+export function guidedOptions(step: GuidedStep): Array<{ value: string; label: string }> {
+  if (step === "deal_type") return DEALS.map(value => ({ value, label: labels[value] }));
+  if (step === "property_type") return TYPES.map(value => ({ value, label: labels[value] }));
+  return [];
+}
+export function advanceGuidedRegistration(session: GuidedSession, raw: string): TransitionResult {
+  const value = raw.trim();
+  const draft = { ...session.draft };
+  let step: GuidedStep;
+  if (session.step === "deal_type") {
+    if (!DEALS.includes(value as GuidedDealType)) return { ok: false, message: "لطفاً یکی از گزینه‌های نوع معامله را انتخاب کنید." };
+    draft.dealType = value as GuidedDealType; step = "property_type";
+  } else if (session.step === "property_type") {
+    if (!TYPES.includes(value as GuidedPropertyType)) return { ok: false, message: "لطفاً نوع ملک را از گزینه‌ها انتخاب کنید." };
+    draft.propertyType = value as GuidedPropertyType; step = "neighborhood";
+  } else if (session.step === "neighborhood") {
+    if (!value || value.length > 100) return { ok: false, message: "نام محله را وارد کنید؛ حداکثر ۱۰۰ نویسه." };
+    draft.neighborhood = value; step = "area_sqm";
+  } else if (session.step === "area_sqm") {
+    const number = Number(value.replaceAll(",", "").replaceAll("٬", ""));
+    if (!value || !Number.isFinite(number) || number <= 0 || number > 1000000) return { ok: false, message: "متراژ را به‌صورت عدد مثبت، مثل ۹۵، وارد کنید." };
+    draft.areaSqm = number; step = "bedrooms";
+  } else if (session.step === "bedrooms") {
+    if (value !== "رد کردن") { const number = Number(value); if (!Number.isInteger(number) || number < 0 || number > 30) return { ok: false, message: "تعداد اتاق باید عددی بین صفر تا ۳۰ باشد یا «رد کردن» را بزنید." }; draft.bedrooms = number; }
+    step = "price";
+  } else if (session.step === "price") {
+    if (value !== "رد کردن") {
+      const number = Number(value.replaceAll(",", "").replaceAll("٬", ""));
+      if (!Number.isSafeInteger(number) || number < 0) return { ok: false, message: "مبلغ را به ریال و به‌صورت عدد صحیح وارد کنید یا «رد کردن» را بزنید." };
+      if (session.draft.dealType === "rent") draft.rentMonthlyIrr = number;
+      else if (session.draft.dealType === "mortgage") draft.mortgageIrr = number;
+      else draft.priceIrr = number;
+    }
+    step = "description";
+  } else if (session.step === "description") {
+    if (value.length > 3000) return { ok: false, message: "توضیحات حداکثر ۳۰۰۰ نویسه است." };
+    if (value) draft.description = value; step = "review";
+  } else { return { ok: false, message: "این مرحله ورودی متنی نمی‌پذیرد." }; }
+  const prompts: Record<GuidedStep, string> = {
+    deal_type: "نوع معامله را انتخاب کنید.", property_type: "نوع ملک را انتخاب کنید.", neighborhood: "نام محله را بنویسید.",
+    area_sqm: "متراژ ملک چند مترمربع است؟", bedrooms: "چند اتاق خواب دارد؟ (یا رد کردن)",
+    price: session.draft.dealType === "rent" ? "اجاره ماهانه به ریال چقدر است؟ (یا رد کردن)" : "قیمت کل به ریال چقدر است؟ (یا رد کردن)",
+    description: "توضیحات تکمیلی را بنویسید یا رد کردن را ارسال کنید.", review: "اطلاعات آمادهٔ بررسی است.", photos: "عکس‌های ملک را ارسال کنید.",
+  };
+  return { ok: true, session: { ...session, step, draft }, prompt: prompts[step] };
+}
+export function guidedReviewText(session: GuidedSession): string {
+  const d = session.draft;
+  return ["لطفاً اطلاعات ملک را بررسی کنید:", `معامله: ${d.dealType ? labels[d.dealType] : "—"}`,
+    `نوع ملک: ${d.propertyType ? labels[d.propertyType] : "—"}`, `محله: ${d.neighborhood ?? "—"}`,
+    `متراژ: ${d.areaSqm ?? "—"} متر`, `اتاق خواب: ${d.bedrooms ?? "ثبت نشده"}`,
+    `مبلغ (ریال): ${d.rentMonthlyIrr ?? d.mortgageIrr ?? d.priceIrr ?? "ثبت نشده"}`,
+    `توضیحات: ${d.description ?? "ثبت نشده"}`, "با تأیید شما، پرونده به‌صورت پیش‌نویس ساخته می‌شود."].join("\n");
+}
