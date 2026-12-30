@@ -87,3 +87,40 @@ test("cancel cannot delete a session while property creation is still in flight"
   assert.match(result.text, /هنوز در حال انجام است/);
   assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("DELETE FROM property_registration_sessions")), false);
 });
+
+
+test("stale creating session resets to review with a real line break", async () => {
+  const calls = [];
+  const row = {
+    office_id: "office-a",
+    callback_token: "opaque-token",
+    property_id: null,
+    step: "creating",
+    draft_json: JSON.stringify({ dealType: "sale", propertyType: "apartment" }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: new Date(Date.now() - 180_000).toISOString(),
+  };
+  const db = {
+    prepare(sql) {
+      const statement = {
+        bind() { return statement; },
+        async first() {
+          calls.push(sql);
+          if (sql.includes("FROM property_registration_sessions s")) return row;
+          if (sql.includes("SELECT id FROM properties")) return null;
+          return null;
+        },
+        async run() { calls.push(sql); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    message: { text: "/start", from: { id: 101 }, chat: { id: 101, type: "private" } },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /ساخت قبلی کامل نشد/);
+  assert.match(result.text, /آماده است\.\nنوع معامله/);
+  assert.equal(result.keyboard.inline_keyboard[0][0].callback_data, "g:opaque-token:yes");
+});
