@@ -8,8 +8,15 @@ const secret = "test-webhook-secret";
 
 function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershipStatus = "active") {
   const calls = [];
+  let ingest = null;
+  let insertedMedia = null;
   return {
     calls,
+    async batch(statements) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
+    },
     prepare(sql) {
       const statement = {
         values: [],
@@ -19,10 +26,39 @@ function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershi
             return { user_id: "user-1", role, status: membershipStatus };
           }
           if (sql.includes("SELECT id FROM properties")) return propertyExists ? { id: propertyId } : null;
+          if (sql.includes("SELECT status, lease_token")) return ingest;
+          if (sql.includes("SELECT id FROM property_media")) return insertedMedia;
           return null;
         },
         async all() { return { results: sql.includes("FROM property_media") ? mediaRows : [] }; },
-        async run() { return { meta: { changes: 1 } }; }
+        async run() {
+          if (sql.includes("INSERT INTO telegram_media_ingest")) {
+            const [office, property, chat, message, token, expiry, now] = statement.values;
+            if (!ingest) ingest = { office_id: office, property_id: property, source_chat_id: chat,
+              source_message_id: message, status: "pending", lease_token: token,
+              lease_expires_at: expiry, created_at: now, updated_at: now };
+            else if (ingest.status === "pending" && ingest.lease_expires_at <= now) {
+              ingest.lease_token = token; ingest.lease_expires_at = expiry; ingest.updated_at = now;
+            }
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("SET lease_expires_at")) {
+            if (ingest && ingest.lease_token === statement.values[5]) ingest.lease_expires_at = statement.values[0];
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("INSERT INTO property_media")) {
+            const v = statement.values;
+            insertedMedia = { id: v[0], office_id: v[1], property_id: v[2], telegram_file_id: v[3] };
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("SET status = 'completed'")) {
+            if (ingest && ingest.lease_token === statement.values[7]) {
+              ingest.status = "completed"; ingest.lease_token = null; ingest.lease_expires_at = null;
+            }
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 1 } };
+        }
       };
       return statement;
     }
@@ -80,8 +116,8 @@ test("photo webhook archives the image and stores the confirmed archive referenc
     assert.equal(response.status, 200);
     assert.equal(requests.filter(item => item.url.endsWith("/sendPhoto")).length, 1);
     assert.equal(requests.find(item => item.url.endsWith("/sendPhoto")).body.photo, "source-large");
-    assert.ok(db.calls.some(call => call.sql.includes("INSERT OR IGNORE INTO property_media")));
-    const insert = db.calls.find(call => call.sql.includes("INSERT OR IGNORE INTO property_media"));
+    assert.ok(db.calls.some(call => call.sql.includes("INSERT INTO property_media")));
+    const insert = db.calls.find(call => call.sql.includes("INSERT INTO property_media"));
     assert.equal(insert.values[3], "archived-file");
     assert.equal(insert.values[5], "501");
   } finally {
@@ -184,4 +220,24 @@ test("archive upload failure does not create a property media database reference
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("duplicate webhook delivery reuses the completed media claim without copying twice", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (url.endsWith("/sendPhoto")) return Response.json({ ok: true, result: { message_id: 801, photo: [
+      { file_id: "archived-once", width: 1280, height: 960 }
+    ] } });
+    return Response.json({ ok: true, result: { message_id: 802 } });
+  };
+  try {
+    const db = mockDb();
+    assert.equal((await invoke(photoUpdate(), db)).status, 200);
+    assert.equal((await invoke(photoUpdate(), db)).status, 200);
+    assert.equal(requests.filter(item => item.url.endsWith("/sendPhoto")).length, 1);
+  } finally { globalThis.fetch = originalFetch; }
 });
