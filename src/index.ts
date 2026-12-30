@@ -3,9 +3,11 @@ import { createProperty, generateListingDraft, listProperties, searchProperties,
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.js";
 import { matchPropertiesToRequirement } from "./property-matching.js";
 import { parseEditRequirementArguments } from "./customer-requirement-command.js";
+import { canAttachPropertyMedia, registerPropertyMedia } from "./property-media-service.js";
+import { copyTelegramPhotoToArchive, type TelegramPhotoSize } from "./telegram-media-archive.js";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
-interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DB?: D1Database; }
-interface TelegramUpdate { message?: { text?: string; from?: { id?: number }; chat?: { id?: number }; } }
+interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
+interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -21,6 +23,12 @@ function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof message !== "object" || message === null) return false;
   const candidate = message as TelegramUpdate["message"];
   if (candidate?.text !== undefined && typeof candidate.text !== "string") return false;
+  if (candidate?.caption !== undefined && typeof candidate.caption !== "string") return false;
+  if (candidate?.message_id !== undefined && (typeof candidate.message_id !== "number" || !Number.isSafeInteger(candidate.message_id))) return false;
+  if (candidate?.photo !== undefined && (!Array.isArray(candidate.photo) || candidate.photo.some(photo =>
+    typeof photo !== "object" || photo === null || typeof photo.file_id !== "string" ||
+    typeof photo.width !== "number" || typeof photo.height !== "number"
+  ))) return false;
   for (const identity of [candidate?.from?.id, candidate?.chat?.id]) {
     if (identity !== undefined && (typeof identity !== "number" || !Number.isSafeInteger(identity))) return false;
   }
@@ -153,6 +161,7 @@ function commandHelp(): string {
     "/newproperty دفتر کد sale apartment [متراژ] [محله] — ثبت پیش‌نویس ملک",
     "/properties شناسه‌دفتر — نمایش املاک دفتر",
     "/draftlisting شناسه‌دفتر شناسه‌ملک — ساخت متن پیش‌نویس آگهی از اطلاعات ثبت‌شده",
+    "/addphoto شناسه‌دفتر شناسه‌ملک — همراه عکس ملک ارسال کنید تا در آرشیو خصوصی ذخیره شود",
     "/searchproperties دفتر status=active;deal=sale;type=apartment;area_min=70;area_max=120;neighborhood=سعادت‌آباد — جست‌وجوی فیلترشده",
     "/editproperty دفتر ملک code=TEH-002;area=95;neighborhood=جنت‌آباد — ویرایش مشخصات ملک",
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
@@ -377,9 +386,43 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const chatId = message?.chat?.id;
   const telegramUserId = message?.from?.id;
   const text = message?.text;
-  if (typeof chatId !== "number" || typeof telegramUserId !== "number" || typeof text !== "string") return json({ ok: true, ignored: true });
+  const caption = message?.caption;
+  if (typeof chatId !== "number" || typeof telegramUserId !== "number") return json({ ok: true, ignored: true });
   try {
-    const reply = await handleCommand(text, telegramUserId, env);
+    let reply: string;
+    if (typeof text === "string") {
+      reply = await handleCommand(text, telegramUserId, env);
+    } else if (typeof caption === "string" && Array.isArray(message?.photo) && typeof message?.message_id === "number") {
+      const parsed = parseCommand(caption);
+      const parts = parsed.argument.split(/\\s+/).filter(Boolean);
+      const [officeId = "", propertyId = ""] = parts;
+      if (parsed.command !== "/addphoto" || parts.length !== 2 ||
+          !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
+        reply = "برای ثبت عکس، دستور /addphoto شناسه‌دفتر شناسه‌ملک را در کپشن همان عکس بنویسید.";
+      } else if (!env.DB || !env.TELEGRAM_ARCHIVE_CHAT_ID) {
+        reply = "آرشیو خصوصی تلگرام هنوز پیکربندی نشده است؛ تصویر ذخیره نشد.";
+      } else if (!await canAttachPropertyMedia(env.DB, officeId, telegramUserId, propertyId)) {
+        reply = "برای افزودن عکس به این ملک دسترسی ندارید یا ملک در دفتر انتخاب‌شده وجود ندارد.";
+      } else {
+        const archived = await copyTelegramPhotoToArchive(
+          env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, chatId, message.message_id, message.photo
+        );
+        if (!archived.ok) {
+          reply = archived.message;
+        } else {
+          const saved = await registerPropertyMedia(env.DB, officeId, telegramUserId, propertyId, {
+            telegramFileId: archived.archived.fileId,
+            mediaKind: "photo",
+            archiveMessageId: archived.archived.archiveMessageId
+          });
+          reply = saved.ok
+            ? "عکس با موفقیت در آرشیو خصوصی ذخیره و به پروندهٔ ملک متصل شد."
+            : "عکس در آرشیو کپی شد، اما ثبت ارجاع در پایگاه داده انجام نشد؛ برای جلوگیری از گم‌شدن فایل، شناسهٔ پیام آرشیو را به مدیر اطلاع دهید: " + archived.archived.archiveMessageId;
+        }
+      }
+    } else {
+      return json({ ok: true, ignored: true });
+    }
     const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, reply);
     if (!sent) return json({ error: "Telegram delivery failed" }, 502);
   } catch { return json({ error: "Telegram delivery unavailable" }, 502); }
