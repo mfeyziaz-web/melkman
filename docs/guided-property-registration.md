@@ -10,7 +10,7 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 2. Bot lists only offices where the Telegram user has an active membership that can write property records. Office selection uses an inline keyboard callback containing the selected office ID. The callback handler independently reloads the user's writable offices and rejects any office the user cannot access; the ID is not treated as authorization.
 3. User selects deal type and property type using inline buttons.
 4. Bot asks for neighborhood and area in plain language; validates input and offers «رد کردن» where optional.
-5. Bot asks for bedrooms, price/rent terms, and description where applicable. Numeric fields are validated and errors explain the expected format.
+5. Bot asks for bedrooms, then the applicable price terms: sale price for sales, mortgage amount for full-mortgage deals, and both deposit (ودیعه) and monthly rent for rent deals. Each amount can be skipped independently. Numeric fields are validated and errors explain the expected format.
 6. Bot shows a review summary with «تأیید و ثبت», «اصلاح», and «لغو».
 7. After confirmation, the bot creates the property as a draft using the existing property service and generated property code. The generated database IDs remain internal.
 8. Bot asks for photos. Photos sent during this step are archived in the private Telegram channel and attached to the just-created property using the existing media service. No IDs or captions are required.
@@ -27,6 +27,12 @@ Replace the command-and-ID workflow for ordinary users with a Persian, button-le
 - Photo uploads are accepted only in the `photos` step and are attached to the session's exact office/property. Do not attach photos to whichever property was most recently created globally.
 - Preserve existing slash commands while guided flow is introduced.
 - Avoid collecting owner identity or phone number in this flow unless a separately reviewed consent and encryption path is implemented.
+
+## Implementation status
+
+- Implemented: Persian guided flow, office access checks, resumable sessions, review/confirmation, draft creation, and Telegram photo archiving.
+- Implemented: rent deals collect and store deposit and monthly rent as separate values, with separate review lines and skip/back support.
+- Follow-up: end-to-end Telegram handler tests, duplicate archive-copy race mitigation, and security hardening of the public webhook-registration bootstrap route.
 
 ## Implementation plan
 
