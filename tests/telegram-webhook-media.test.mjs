@@ -6,7 +6,7 @@ const officeId = "11111111-1111-4111-8111-111111111111";
 const propertyId = "22222222-2222-4222-8222-222222222222";
 const secret = "test-webhook-secret";
 
-function mockDb(role = "agent", propertyExists = true) {
+function mockDb(role = "agent", propertyExists = true, mediaRows = []) {
   const calls = [];
   return {
     calls,
@@ -21,6 +21,7 @@ function mockDb(role = "agent", propertyExists = true) {
           if (sql.includes("SELECT id FROM properties")) return propertyExists ? { id: propertyId } : null;
           return null;
         },
+        async all() { return { results: sql.includes("FROM property_media") ? mediaRows : [] }; },
         async run() { return { meta: { changes: 1 } }; }
       };
       return statement;
@@ -118,4 +119,48 @@ test("malformed photo caption never triggers archive upload", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("property photos command sends only office-scoped archived photos", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    requests.push({ url, body });
+    return url.endsWith("/sendMediaGroup")
+      ? Response.json({ ok: true, result: [{ message_id: 601 }, { message_id: 602 }] })
+      : Response.json({ ok: true, result: { message_id: 603 } });
+  };
+  try {
+    const db = mockDb("agent", true, [
+      { id: "m1", property_id: propertyId, telegram_file_id: "archived-1", media_kind: "photo", archive_message_id: "501", position: 0, created_at: "2026-01-01" },
+      { id: "m2", property_id: propertyId, telegram_file_id: "archived-2", media_kind: "photo", archive_message_id: "502", position: 1, created_at: "2026-01-02" },
+      { id: "m3", property_id: propertyId, telegram_file_id: "doc-1", media_kind: "document", archive_message_id: "503", position: 2, created_at: "2026-01-03" }
+    ]);
+    const response = await invoke({ message: { text: `/propertyphotos ${officeId} ${propertyId}`, from: { id: 12345 }, chat: { id: 12345 } } }, db);
+    assert.equal(response.status, 200);
+    const album = requests.find(item => item.url.endsWith("/sendMediaGroup"));
+    assert.ok(album);
+    assert.deepEqual(album.body.media.map(item => item.media), ["archived-1", "archived-2"]);
+    assert.equal(requests.some(item => item.url.endsWith("/sendPhoto")), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("property photos command refuses read-only members before sending photos", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async input => {
+    requests.push(String(input));
+    return Response.json({ ok: true, result: { message_id: 604 } });
+  };
+  try {
+    const db = mockDb("read_only", true, [
+      { id: "m1", property_id: propertyId, telegram_file_id: "private-photo", media_kind: "photo", archive_message_id: "501", position: 0, created_at: "2026-01-01" }
+    ]);
+    const response = await invoke({ message: { text: `/propertyphotos ${officeId} ${propertyId}`, from: { id: 12345 }, chat: { id: 12345 } } }, db);
+    assert.equal(response.status, 200);
+    assert.equal(requests.some(url => url.endsWith("/sendPhoto") || url.endsWith("/sendMediaGroup")), false);
+  } finally { globalThis.fetch = originalFetch; }
 });
