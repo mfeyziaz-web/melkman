@@ -70,3 +70,16 @@ test("editing an upstream field clears stale downstream values", () => {
   assert.equal(changed.session.draft.priceIrr, undefined);
   assert.equal(changed.session.draft.description, undefined);
 });
+
+test("description can be skipped by text without storing the skip label", () => {
+  const session = {
+    ...startGuidedRegistration("office-1"),
+    step: "description",
+    draft: { dealType: "sale", propertyType: "apartment", neighborhood: "ونک", areaSqm: 80 }
+  };
+  const result = advanceGuidedRegistration(session, "رد کردن");
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.session.step, "review");
+  assert.equal(result.session.draft.description, undefined);
+});
