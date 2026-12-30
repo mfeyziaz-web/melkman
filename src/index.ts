@@ -405,7 +405,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         reply = "برای افزودن عکس به این ملک دسترسی ندارید یا ملک در دفتر انتخاب‌شده وجود ندارد.";
       } else {
         const archived = await copyTelegramPhotoToArchive(
-          env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, chatId, message.message_id, message.photo
+          env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, message.photo
         );
         if (!archived.ok) {
           reply = archived.message;
