@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../src/index.ts";
 
 const webhookUrl = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook";
-const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "test-webhook-secret" };
+const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "test-webhook-secret", TELEGRAM_WEBHOOK_SETUP_SECRET: "test-setup-secret" };
 
 function mockTelegram(existingUrl = "") {
   const calls = [];
@@ -18,8 +18,11 @@ function mockTelegram(existingUrl = "") {
   return { calls, restore: () => { globalThis.fetch = originalFetch; } };
 }
 
-async function invoke(method = "POST", configuredEnv = env) {
-  return worker.fetch(new Request("https://melkman.example/telegram/register-webhook", { method }), configuredEnv);
+async function invoke(method = "POST", configuredEnv = env, setupSecret = "test-setup-secret") {
+  return worker.fetch(new Request("https://melkman.example/telegram/register-webhook", {
+    method,
+    headers: setupSecret === null ? {} : { "x-melkman-setup-secret": setupSecret },
+  }), configuredEnv);
 }
 
 test("registration sets the fixed MELKMAN webhook using existing Worker secrets", async () => {
@@ -56,8 +59,34 @@ test("registration refuses to overwrite a different existing webhook", async () 
   } finally { telegram.restore(); }
 });
 
-test("registration refuses to run when Worker secrets are missing", async () => {
-  const response = await invoke("POST", {});
+test("registration refuses requests without the setup credential", async () => {
+  const telegram = mockTelegram();
+  try {
+    const response = await invoke("POST", env, null);
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Unauthorized" });
+    assert.equal(telegram.calls.length, 0);
+  } finally { telegram.restore(); }
+});
+
+test("registration refuses an incorrect setup credential", async () => {
+  const telegram = mockTelegram();
+  try {
+    const response = await invoke("POST", env, "wrong-secret");
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Unauthorized" });
+    assert.equal(telegram.calls.length, 0);
+  } finally { telegram.restore(); }
+});
+
+test("registration fails closed when the setup credential is not configured", async () => {
+  const response = await invoke("POST", { ...env, TELEGRAM_WEBHOOK_SETUP_SECRET: undefined });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "Webhook setup authentication is not configured" });
+});
+
+test("registration refuses to run when Telegram secrets are missing after authentication", async () => {
+  const response = await invoke("POST", { TELEGRAM_WEBHOOK_SETUP_SECRET: env.TELEGRAM_WEBHOOK_SETUP_SECRET });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "Telegram is not configured" });
 });
