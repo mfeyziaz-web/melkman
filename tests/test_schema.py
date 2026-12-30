@@ -174,3 +174,47 @@ class SchemaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_guided_registration_session_requires_existing_office(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-100', 'missing-office', 'token-a', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+            )
+
+    def test_guided_registration_session_rejects_invalid_step(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-100', 'office-a', 'token-a', 'unknown', '{}', 'now', 'now', '2099-01-01')"""
+            )
+
+    def test_guided_registration_session_property_must_belong_to_same_office(self):
+        self.insert_property("office-b", "property-b", "B-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, property_id, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-100', 'office-a', 'token-a', 'property-b', 'photos', '{}', 'now', 'now', '2099-01-01')"""
+            )
+
+    def test_guided_registration_callback_token_is_unique(self):
+        self.db.execute(
+            """INSERT INTO property_registration_sessions
+               (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+               VALUES ('tg-100', 'office-a', 'same-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+        )
+        self.db.execute(
+            """INSERT INTO property_registration_sessions
+               (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+               VALUES ('tg-200', 'office-b', 'different-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-300', 'office-b', 'same-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+            )
