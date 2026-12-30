@@ -7,6 +7,8 @@ export interface PropertyMediaInput {
   mediaKind: PropertyMediaKind;
   archiveMessageId: string;
   position?: number;
+  sourceChatId?: number;
+  sourceMessageId?: number;
 }
 export interface PropertyMediaRecord {
   id: string;
@@ -16,6 +18,8 @@ export interface PropertyMediaRecord {
   archive_message_id: string;
   position: number;
   created_at: string;
+  source_chat_id?: string | null;
+  source_message_id?: number | null;
 }
 const MEDIA_KINDS: PropertyMediaKind[] = ["photo", "document", "video"];
 
@@ -49,6 +53,11 @@ export function validatePropertyMediaInput(input: PropertyMediaInput): string | 
   if (input.position !== undefined && (!Number.isSafeInteger(input.position) || input.position < 0 || input.position > 10000)) {
     return "ترتیب رسانه باید عدد صحیح بین صفر تا ۱۰۰۰۰ باشد.";
   }
+  if ((input.sourceChatId === undefined) !== (input.sourceMessageId === undefined) ||
+      (input.sourceChatId !== undefined && (!Number.isSafeInteger(input.sourceChatId) ||
+       !Number.isSafeInteger(input.sourceMessageId) || input.sourceMessageId! < 1))) {
+    return "شناسه پیام مبدأ تلگرام معتبر نیست.";
+  }
   return null;
 }
 
@@ -66,10 +75,17 @@ export async function registerPropertyMedia(
   const id = crypto.randomUUID();
   try {
     await db.prepare(`INSERT INTO property_media
-      (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`)
+      (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`)
       .bind(id, officeId, propertyId, input.telegramFileId, input.mediaKind,
-        input.archiveMessageId, input.position ?? 0, new Date().toISOString()).run();
+        input.archiveMessageId, input.position ?? 0, new Date().toISOString(),
+        input.sourceChatId === undefined ? null : String(input.sourceChatId), input.sourceMessageId ?? null).run();
+    if (input.sourceChatId !== undefined) {
+      const existing = await db.prepare(`SELECT id FROM property_media
+        WHERE office_id = ?1 AND property_id = ?2 AND source_chat_id = ?3 AND source_message_id = ?4 LIMIT 1`)
+        .bind(officeId, propertyId, String(input.sourceChatId), input.sourceMessageId).first<{id:string}>();
+      if (existing) return { ok: true, id: existing.id };
+    }
     return { ok: true, id };
   } catch {
     return { ok: false, message: "ثبت ارجاع رسانه انجام نشد؛ وضعیت ملک و شناسه‌ها را بررسی کنید." };
