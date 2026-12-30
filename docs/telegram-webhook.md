@@ -8,9 +8,9 @@ Configure these only on the dedicated MELKMAN Worker after confirming the Worker
 
 - `TELEGRAM_BOT_TOKEN`: token issued by BotFather.
 - `TELEGRAM_WEBHOOK_SECRET`: a separately generated random secret (1–256 characters, using Telegram's supported header-safe characters).
-- `TELEGRAM_WEBHOOK_SETUP_SECRET`: a separate high-entropy administrative credential used only to authorize the one-time/manual webhook bootstrap route. Use a different value from the Telegram webhook secret.
+- `TELEGRAM_WEBHOOK_SETUP_SECRET`: a separate high-entropy administrative credential used only to authorize the manual webhook bootstrap route. Use a different value from the Telegram webhook secret.
 
-Never place either value in source files, commits, screenshots, issue comments, or chat messages.
+Never place any of these values in source files, commits, screenshots, issue comments, or chat messages.
 
 ## Webhook endpoint
 
