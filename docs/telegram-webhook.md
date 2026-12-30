@@ -26,6 +26,16 @@ The current starter bot handles text commands:
 
 Other message types and updates without a supported text message are acknowledged and ignored. This is not yet a production CRM workflow and does not authenticate office membership or roles.
 
+## Safe webhook registration
+
+After the Worker has been deployed with both secrets, send a `POST` request to:
+
+`https://melkman-api.mfeyziaz-c21.workers.dev/telegram/register-webhook`
+
+This bootstrap route uses the existing Worker secrets at runtime; it does not require copying either secret into GitHub or a client request. It first checks Telegram's current webhook. If the exact MELKMAN URL is already configured, it returns an idempotent success. If a different non-empty webhook URL exists, it refuses to overwrite it. If no webhook exists, it registers only the fixed MELKMAN URL, permits message updates, and preserves pending updates.
+
+The route never returns or logs either secret. It is POST-only and cannot accept a caller-supplied webhook URL. Its only effect is setting the bot webhook to the fixed MELKMAN endpoint. A successful response confirms Telegram accepted the registration; verify the bot separately by sending it `/start`.
+
 ## Operational safeguards
 
 - Telegram API requests have an 8-second timeout.
