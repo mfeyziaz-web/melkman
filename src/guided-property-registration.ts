@@ -42,7 +42,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
     if (!value || !Number.isFinite(number) || number <= 0 || number > 1000000) return { ok: false, message: "متراژ را به‌صورت عدد مثبت، مثل ۹۵، وارد کنید." };
     draft.areaSqm = number; step = "bedrooms";
   } else if (session.step === "bedrooms") {
-    if (value !== "رد کردن") { const number = Number(value); if (!Number.isInteger(number) || number < 0 || number > 30) return { ok: false, message: "تعداد اتاق باید عددی بین صفر تا ۳۰ باشد یا «رد کردن» را بزنید." }; draft.bedrooms = number; }
+    if (value !== "رد کردن") { const number = Number(normalizedNumber(value)); if (!Number.isInteger(number) || number < 0 || number > 30) return { ok: false, message: "تعداد اتاق باید عددی بین صفر تا ۳۰ باشد یا «رد کردن» را بزنید." }; draft.bedrooms = number; }
     step = "price";
   } else if (session.step === "price") {
     if (value !== "رد کردن") {
@@ -60,7 +60,7 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
   const prompts: Record<GuidedStep, string> = {
     deal_type: "نوع معامله را انتخاب کنید.", property_type: "نوع ملک را انتخاب کنید.", neighborhood: "نام محله را بنویسید.",
     area_sqm: "متراژ ملک چند مترمربع است؟", bedrooms: "چند اتاق خواب دارد؟ (یا رد کردن)",
-    price: session.draft.dealType === "rent" ? "اجاره ماهانه به ریال چقدر است؟ (یا رد کردن)" : "قیمت کل به ریال چقدر است؟ (یا رد کردن)",
+    price: session.draft.dealType === "rent" ? "اجاره ماهانه به ریال چقدر است؟ (یا رد کردن)" : session.draft.dealType === "mortgage" ? "مبلغ رهن به ریال چقدر است؟ (یا رد کردن)" : "قیمت کل به ریال چقدر است؟ (یا رد کردن)",
     description: "توضیحات تکمیلی را بنویسید یا رد کردن را ارسال کنید.", review: "اطلاعات آمادهٔ بررسی است.", photos: "عکس‌های ملک را ارسال کنید.",
   };
   return { ok: true, session: { ...session, step, draft }, prompt: prompts[step] };
