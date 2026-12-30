@@ -52,3 +52,39 @@ test("rejects missing archive configuration without making a request", async () 
   assert.equal(result.ok, false);
   assert.equal(called, false);
 });
+
+
+import { sendArchivedPhotoAlbum } from "../src/telegram-media-archive.ts";
+
+test("sends one archived photo with sendPhoto and confirms Telegram response", async () => {
+  let request;
+  const result = await sendArchivedPhotoAlbum("token", 123, ["archived-one"], async (url, init) => {
+    request = { url, body: JSON.parse(init.body) };
+    return Response.json({ ok: true, result: { message_id: 902 } });
+  });
+  assert.deepEqual(result, { ok: true, sent: 1 });
+  assert.equal(request.url.endsWith("/sendPhoto"), true);
+  assert.equal(request.body.photo, "archived-one");
+});
+
+test("sends multiple archived photos as a Telegram media group", async () => {
+  let request;
+  const result = await sendArchivedPhotoAlbum("token", 123, ["archived-one", "archived-two"], async (url, init) => {
+    request = { url, body: JSON.parse(init.body) };
+    return Response.json({ ok: true, result: [{ message_id: 903 }, { message_id: 904 }] });
+  });
+  assert.deepEqual(result, { ok: true, sent: 2 });
+  assert.equal(request.url.endsWith("/sendMediaGroup"), true);
+  assert.deepEqual(request.body.media.map(item => item.media), ["archived-one", "archived-two"]);
+});
+
+test("handles Telegram rejection and network failure when sending archived photos", async () => {
+  const rejected = await sendArchivedPhotoAlbum("token", 123, ["archived-one"], async () =>
+    Response.json({ ok: false, description: "forbidden" }));
+  assert.equal(rejected.ok, false);
+  const network = await sendArchivedPhotoAlbum("token", 123, ["archived-one"], async () => {
+    throw new Error("network unavailable");
+  });
+  assert.equal(network.ok, false);
+  assert.match(network.message, /ارتباط با آرشیو تلگرام/);
+});
