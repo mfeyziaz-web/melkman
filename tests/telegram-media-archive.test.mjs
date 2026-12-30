@@ -26,7 +26,7 @@ test("uploads a photo file_id to the private archive and returns confirmed ident
   assert.equal(result.archived.archiveMessageId, "901");
   assert.equal(request.body.chat_id, "-100123");
   assert.equal(request.body.photo, "large");
-  assert.match(request.url, /\\/sendPhoto$/);
+  assert.equal(request.url.endsWith("/sendPhoto"), true);
 });
 
 test("does not return identifiers when Telegram rejects the archive upload", async () => {
