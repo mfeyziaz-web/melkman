@@ -202,3 +202,110 @@ test("review edit menu omits monthly rent for non-rent deals", async () => {
   assert.ok(result.keyboard.inline_keyboard.flat().some(button => button.text === "محله"));
   assert.equal(result.keyboard.inline_keyboard.flat().some(button => button.text === "اجاره ماهانه"), false);
 });
+
+
+test("office-selection callback cannot create a session for an office outside the user's writable list", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async all() {
+          calls.push({ kind: "all", sql, values: statement.values });
+          return { results: [{ id: "office-other", name: "دفتر دیگر" }] };
+        },
+        async first() { calls.push({ kind: "first", sql }); return null; },
+        async run() { calls.push({ kind: "run", sql }); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "unauthorized-office",
+      data: "o:office-a",
+      from: { id: 101 },
+      message: { chat: { id: 101, type: "private" }, message_id: 10 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /در دسترس نیست یا مجوز ثبت ندارید/);
+  assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("INSERT INTO property_registration_sessions")), false);
+});
+
+test("a callback token belonging to another Telegram user cannot load or mutate their session", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async first() {
+          calls.push({ sql, values: statement.values });
+          return null;
+        },
+        async run() { calls.push({ sql, values: statement.values, kind: "run" }); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "foreign-session",
+      data: "g:owner-token:yes",
+      from: { id: 202 },
+      message: { chat: { id: 202, type: "private" }, message_id: 11 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /منقضی شده یا دیگر دسترسی ندارید/);
+  assert.equal(calls[0].values[0], "202");
+  assert.equal(calls[0].values[2], "owner-token");
+  assert.equal(calls.some(call => call.kind === "run"), false);
+});
+
+test("a duplicate confirmation cannot create a second property after the atomic claim is lost", async () => {
+  const calls = [];
+  const row = {
+    office_id: "office-a",
+    callback_token: "opaque-token",
+    property_id: null,
+    step: "review",
+    draft_json: JSON.stringify({ dealType: "sale", propertyType: "apartment" }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async first() {
+          calls.push({ kind: "first", sql, values: statement.values });
+          return sql.includes("FROM property_registration_sessions s") ? row : null;
+        },
+        async run() {
+          calls.push({ kind: "run", sql, values: statement.values });
+          return { meta: { changes: 0 } };
+        },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "duplicate-confirmation",
+      data: "g:opaque-token:yes",
+      from: { id: 101 },
+      message: { chat: { id: 101, type: "private" }, message_id: 12 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /قبلاً پردازش شده/);
+  assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("INSERT INTO properties")), false);
+  assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("INSERT INTO audit_events")), false);
+});
