@@ -6,7 +6,7 @@ const officeId = "11111111-1111-4111-8111-111111111111";
 const propertyId = "22222222-2222-4222-8222-222222222222";
 const secret = "test-webhook-secret";
 
-function mockDb(role = "agent", propertyExists = true, mediaRows = []) {
+function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershipStatus = "active") {
   const calls = [];
   return {
     calls,
@@ -16,7 +16,7 @@ function mockDb(role = "agent", propertyExists = true, mediaRows = []) {
         bind(...values) { statement.values = values; calls.push({ sql, values }); return statement; },
         async first() {
           if (sql.includes("FROM users u JOIN office_memberships")) {
-            return { user_id: "user-1", role, status: "active" };
+            return { user_id: "user-1", role, status: membershipStatus };
           }
           if (sql.includes("SELECT id FROM properties")) return propertyExists ? { id: propertyId } : null;
           return null;
@@ -138,7 +138,7 @@ test("property photos command sends only office-scoped archived photos", async (
       { id: "m1", property_id: propertyId, telegram_file_id: "archived-1", media_kind: "photo", archive_message_id: "501", position: 0, created_at: "2026-01-01" },
       { id: "m2", property_id: propertyId, telegram_file_id: "archived-2", media_kind: "photo", archive_message_id: "502", position: 1, created_at: "2026-01-02" },
       { id: "m3", property_id: propertyId, telegram_file_id: "doc-1", media_kind: "document", archive_message_id: "503", position: 2, created_at: "2026-01-03" }
-    ]);
+    ], "suspended");
     const response = await invoke({ message: { text: `/propertyphotos ${officeId} ${propertyId}`, from: { id: 12345 }, chat: { id: 12345 } } }, db);
     assert.equal(response.status, 200);
     const album = requests.find(item => item.url.endsWith("/sendMediaGroup"));
@@ -148,7 +148,7 @@ test("property photos command sends only office-scoped archived photos", async (
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("property photos command refuses read-only members before sending photos", async () => {
+test("property photos command refuses suspended members before sending photos", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
   globalThis.fetch = async input => {
@@ -156,7 +156,7 @@ test("property photos command refuses read-only members before sending photos", 
     return Response.json({ ok: true, result: { message_id: 604 } });
   };
   try {
-    const db = mockDb("read_only", true, [
+    const db = mockDb("agent", true, [
       { id: "m1", property_id: propertyId, telegram_file_id: "private-photo", media_kind: "photo", archive_message_id: "501", position: 0, created_at: "2026-01-01" }
     ]);
     const response = await invoke({ message: { text: `/propertyphotos ${officeId} ${propertyId}`, from: { id: 12345 }, chat: { id: 12345 } } }, db);
