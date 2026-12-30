@@ -19,12 +19,9 @@ The Worker route is:
 
 Telegram must send the secret in the `X-Telegram-Bot-Api-Secret-Token` header. Requests without the matching secret are rejected. The endpoint accepts JSON only through the request parser and limits the body to 64 KiB.
 
-The guided property registration flow now supports office selection, inline-button choices, a review/confirm step, and photo attachment to the confirmed draft. It also retains the legacy text commands. Webhook registration must include both message and callback-query updates.\n\nThe current starter bot handles text commands:
+The guided property registration flow supports private-chat office selection, inline-button choices, a review/confirm step, and photo attachment to the confirmed draft. It retains the legacy text commands. Webhook registration must include both `message` and `callback_query` updates.
 
-- `/start`
-- `/help`
-
-Other message types and updates without a supported text message are acknowledged and ignored. This is not yet a production CRM workflow and does not authenticate office membership or roles.
+Guided registration checks active writable office membership on session creation and on state persistence. It is not enabled in group chats. The legacy command handlers remain available through the existing webhook dispatch.
 
 ## Safe webhook registration
 
