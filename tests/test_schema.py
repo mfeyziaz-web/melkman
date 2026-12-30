@@ -116,6 +116,30 @@ class SchemaTests(unittest.TestCase):
             )
 
 
+    def test_duplicate_source_telegram_message_is_rejected_for_same_property(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        values = ("media-a", "office-a", "property-a", "file-a", "photo", "900", 0, "now", "tg-100", 42)
+        self.db.execute("""INSERT INTO property_media
+            (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", values)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO property_media
+                (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                ("media-b", "office-a", "property-a", "file-b", "photo", "901", 1, "now", "tg-100", 42))
+
+    def test_same_telegram_message_can_be_used_for_different_properties(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        self.insert_property("office-a", "property-b", "A-002")
+        for media_id, property_id in (("media-a", "property-a"), ("media-b", "property-b")):
+            self.db.execute("""INSERT INTO property_media
+                (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (media_id, "office-a", property_id, "file-" + media_id, "photo", "900", 0, "now", "tg-100", 42))
+
+    def test_source_message_idempotency_index_exists(self):
+        indexes = {row[1] for row in self.db.execute("PRAGMA index_list('property_media')")}
+        self.assertIn("idx_property_media_source_message", indexes)
     def test_media_listing_index_covers_office_property_order(self):
         indexes = {row[1] for row in self.db.execute("PRAGMA index_list('property_media')")}
         self.assertIn("idx_property_media_office_property_position_created", indexes)
