@@ -82,7 +82,7 @@ export async function createProperty(
   const invalid = validatePropertyInput(input);
   if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای ثبت ملک در این دفتر دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteOfficeProperty(member)) return { ok: false, message: "برای ثبت ملک در این دفتر دسترسی فعال و مجاز ندارید." };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
@@ -140,7 +140,7 @@ export async function searchProperties(
   if (filters.areaMaxSqm !== undefined && (!Number.isFinite(filters.areaMaxSqm) || filters.areaMaxSqm <= 0)) return { ok: false, message: "حداکثر متراژ معتبر نیست." };
   if (filters.areaMinSqm !== undefined && filters.areaMaxSqm !== undefined && filters.areaMinSqm > filters.areaMaxSqm) return { ok: false, message: "حداقل متراژ نمی‌تواند از حداکثر بیشتر باشد." };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canReadOfficeMember(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
+  if (!member || !canReadOfficeMember(member)) return { ok: false, message: "به اطلاعات این دفتر دسترسی فعال ندارید." };
   const query = buildPropertySearchStatement(officeId, filters);
   const result = await db.prepare(query.sql).bind(...query.values).all<PropertySummary>();
   return { ok: true, rows: result.results };
@@ -158,7 +158,7 @@ export async function updateProperty(
   const invalid = validatePropertyUpdate(input);
   if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای ویرایش ملک دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteOfficeProperty(member)) return { ok: false, message: "برای ویرایش ملک دسترسی فعال و مجاز ندارید." };
   const columns: Record<keyof PropertyInput, string> = {
     propertyCode: "property_code", dealType: "deal_type", propertyType: "property_type",
     areaSqm: "area_sqm", neighborhood: "neighborhood", description: "description"
@@ -195,7 +195,7 @@ export async function updatePropertyStatus(
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   if (!PROPERTY_STATUSES.includes(status)) return { ok: false, message: "وضعیت ملک معتبر نیست." };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteOfficeProperty(member)) return { ok: false, message: "برای تغییر ملک دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteOfficeProperty(member)) return { ok: false, message: "برای تغییر ملک دسترسی فعال و مجاز ندارید." };
   const now = new Date().toISOString();
   try {
     const results = await db.batch([
