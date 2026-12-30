@@ -92,7 +92,6 @@ test("lists structured requirement criteria without returning encrypted notes", 
   assert.match(db.calls[1].sql, /r\.office_id = \?1 AND r\.customer_id = \?2/);
 });
 
-
 test("updates a requirement atomically within one office and audits the change", async () => {
   const db = mockDb({ user_id: "u1", role: "admin", status: "active" });
   const result = await updateCustomerRequirement(db, "office-a", 123, "req-a", valid);
@@ -100,7 +99,7 @@ test("updates a requirement atomically within one office and audits the change",
   assert.equal(db.calls.length, 3);
   assert.ok(db.calls[1].sql.includes("WHERE office_id = ?12 AND id = ?13 AND EXISTS"));
   assert.deepEqual(db.calls[1].values.slice(-2), ["office-a", "req-a"]);
-  assert.match(db.calls[2].sql, /customer_requirement\\.updated/);
+  assert.match(db.calls[2].sql, /customer_requirement\.updated/);
 });
 
 test("rejects invalid updates and denies finance/read-only members", async () => {
