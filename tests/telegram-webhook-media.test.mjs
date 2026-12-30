@@ -81,7 +81,7 @@ test("photo webhook archives the image and stores the confirmed archive referenc
     assert.equal(requests.filter(item => item.url.endsWith("/sendPhoto")).length, 1);
     assert.equal(requests.find(item => item.url.endsWith("/sendPhoto")).body.photo, "source-large");
     assert.ok(db.calls.some(call => call.sql.includes("INSERT OR IGNORE INTO property_media")));
-    const insert = db.calls.find(call => call.sql.includes("INSERT INTO property_media"));
+    const insert = db.calls.find(call => call.sql.includes("INSERT OR IGNORE INTO property_media"));
     assert.equal(insert.values[3], "archived-file");
     assert.equal(insert.values[5], "501");
   } finally {
