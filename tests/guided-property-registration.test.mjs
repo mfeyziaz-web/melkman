@@ -9,11 +9,11 @@ test("guided registration advances through validated steps without exposing IDs"
   assert.match(guidedReviewText(s), /سعادت‌آباد/); assert.doesNotMatch(guidedReviewText(s), /office-internal-id/);
 });
 test("invalid values do not advance or mutate session", () => {
-  const s = { ...startGuidedRegistration("office-1"), step: "area_sqm" as const, draft: { dealType: "sale" as const, propertyType: "apartment" as const, neighborhood: "ونک" } };
+  const s = { ...startGuidedRegistration("office-1"), step: "area_sqm", draft: { dealType: "sale", propertyType: "apartment", neighborhood: "ونک" } };
   const result = advanceGuidedRegistration(s, "صفر"); assert.equal(result.ok, false); assert.equal(s.step, "area_sqm"); assert.equal(s.draft.areaSqm, undefined);
 });
 test("optional bedrooms and price can be skipped", () => {
-  let s = { ...startGuidedRegistration("office-1"), step: "bedrooms" as const, draft: { dealType: "rent" as const } };
+  let s = { ...startGuidedRegistration("office-1"), step: "bedrooms", draft: { dealType: "rent" } };
   const a = advanceGuidedRegistration(s, "رد کردن"); assert.equal(a.ok, true); if (a.ok) s = a.session;
   const b = advanceGuidedRegistration(s, "رد کردن"); assert.equal(b.ok, true); if (b.ok) s = b.session;
   assert.equal(s.step, "description"); assert.equal(s.draft.rentMonthlyIrr, undefined);
