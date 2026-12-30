@@ -97,7 +97,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
    if(field==="review")return {handled:true,chatId,callbackId:cb.id,text:guidedReviewText(session),keyboard:reviewKeyboard(session.callbackToken)};
    session.step=field as StoredGuidedSession["step"];
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
-   return {handled:true,chatId,callbackId:cb.id,text:saved?"ویرایش را انجام دهید.\\n"+promptFor(session):"ذخیرهٔ مرحلهٔ ویرایش ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
+   return {handled:true,chatId,callbackId:cb.id,text:saved?"ویرایش را انجام دهید.\n"+promptFor(session):"ذخیرهٔ مرحلهٔ ویرایش ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
   }
   if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
   if(session.step==="photos"&&!session.propertyId){
