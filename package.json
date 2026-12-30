@@ -21,7 +21,7 @@
     "test:matching": "node --experimental-strip-types --test tests/property-matching.test.mjs",
     "test:media": "node --experimental-strip-types --test tests/property-media-service.test.mjs",
     "test:telegram-archive": "node --experimental-strip-types --test tests/telegram-media-archive.test.mjs",
-    "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs"
+    "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs tests/telegram-webhook-registration.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
