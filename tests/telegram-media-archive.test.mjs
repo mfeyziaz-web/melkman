@@ -35,6 +35,14 @@ test("does not return identifiers when Telegram rejects the archive upload", asy
   assert.equal(result.ok, false);
 });
 
+test("handles archive network failures without throwing", async () => {
+  const result = await copyTelegramPhotoToArchive("token", "-100123", photos, async () => {
+    throw new Error("network unavailable");
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.message, /ارتباط با آرشیو تلگرام/);
+});
+
 test("rejects missing archive configuration without making a request", async () => {
   let called = false;
   const result = await copyTelegramPhotoToArchive("token", " ", photos, async () => {
