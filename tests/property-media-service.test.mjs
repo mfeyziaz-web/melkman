@@ -18,7 +18,7 @@ function dbFor(member, property = { id: "p1" }, changes = 1, sourceMedia = null)
     prepare(sql) {
       const statement = { values: [], bind(...values) { statement.values = values; calls.push({ sql, values }); return statement; } };
       if (sql.includes("FROM users u JOIN office_memberships")) statement.first = async () => member;
-      else if (sql.includes("source_chat_id")) statement.first = async () => sourceMedia;
+      else if (sql.startsWith("SELECT id FROM property_media")) statement.first = async () => sourceMedia;
       else if (sql.includes("SELECT id FROM properties")) statement.first = async () => property;
       else if (sql.includes("SELECT id, property_id")) statement.all = async () => ({ results: [] });
       else if (sql.startsWith("DELETE")) statement.run = async () => ({ meta: { changes } });
