@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia } from "../src/property-media-service.ts";
+
+const valid = { telegramFileId: "AgAC_file", mediaKind: "photo", archiveMessageId: "901", position: 0 };
+test("validates Telegram archive media references", () => {
+  assert.equal(validatePropertyMediaInput(valid), null);
+  assert.notEqual(validatePropertyMediaInput({ ...valid, telegramFileId: " " }), null);
+  assert.notEqual(validatePropertyMediaInput({ ...valid, mediaKind: "audio" }), null);
+  assert.notEqual(validatePropertyMediaInput({ ...valid, archiveMessageId: "" }), null);
+  assert.notEqual(validatePropertyMediaInput({ ...valid, position: -1 }), null);
+});
+
+function dbFor(member, property = { id: "p1" }, changes = 1) {
+  const calls = [];
+  return {
+    calls,
+    prepare(sql) {
+      const statement = { values: [], bind(...values) { statement.values = values; calls.push({ sql, values }); return statement; } };
+      if (sql.includes("FROM users u JOIN office_memberships")) statement.first = async () => member;
+      else if (sql.includes("SELECT id FROM properties")) statement.first = async () => property;
+      else if (sql.includes("SELECT id, property_id")) statement.all = async () => ({ results: [] });
+      else if (sql.startsWith("DELETE")) statement.run = async () => ({ meta: { changes } });
+      else if (sql.startsWith("INSERT")) statement.run = async () => ({ meta: { changes: 1 } });
+      return statement;
+    }
+  };
+}
+test("registers archived media only for a writable active office member and same-office property", async () => {
+  const db = dbFor({ user_id: "u1", role: "agent", status: "active" });
+  const result = await registerPropertyMedia(db, "office-a", 123, "p1", valid);
+  assert.equal(result.ok, true);
+  assert.ok(db.calls[1].sql.includes("WHERE office_id = ?1 AND id = ?2"));
+  assert.ok(db.calls[2].sql.includes("INSERT INTO property_media"));
+  const denied = await registerPropertyMedia(dbFor({ user_id: "u2", role: "read_only", status: "active" }), "office-a", 123, "p1", valid);
+  assert.equal(denied.ok, false);
+  const missing = await registerPropertyMedia(dbFor({ user_id: "u1", role: "owner", status: "active" }, null), "office-a", 123, "missing", valid);
+  assert.equal(missing.ok, false);
+});
+test("lists media only after active membership and property ownership checks", async () => {
+  const db = dbFor({ user_id: "u1", role: "read_only", status: "active" });
+  const result = await listPropertyMedia(db, "office-a", 123, "p1");
+  assert.equal(result.ok, true);
+  if (result.ok) assert.deepEqual(result.media, []);
+  const denied = await listPropertyMedia(dbFor({ user_id: "u1", role: "agent", status: "suspended" }), "office-a", 123, "p1");
+  assert.equal(denied.ok, false);
+});
+test("removes media only inside the selected office for writable members", async () => {
+  const db = dbFor({ user_id: "u1", role: "admin", status: "active" });
+  const result = await removePropertyMedia(db, "office-a", 123, "m1");
+  assert.equal(result.ok, true);
+  assert.deepEqual(db.calls[1].values, ["office-a", "m1"]);
+  const denied = await removePropertyMedia(dbFor({ user_id: "u1", role: "read_only", status: "active" }), "office-a", 123, "m1");
+  assert.equal(denied.ok, false);
+});
