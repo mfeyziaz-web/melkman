@@ -14,7 +14,7 @@ test("selects the highest-quality photo size", () => {
 
 test("uploads a photo file_id to the private archive and returns confirmed identifiers", async () => {
   let request;
-  const result = await copyTelegramPhotoToArchive("token", "-100123", 44, 8, photos, async (url, init) => {
+  const result = await copyTelegramPhotoToArchive("token", "-100123", photos, async (url, init) => {
     request = { url, body: JSON.parse(init.body) };
     return new Response(JSON.stringify({
       ok: true,
@@ -29,14 +29,14 @@ test("uploads a photo file_id to the private archive and returns confirmed ident
 });
 
 test("does not return identifiers when Telegram rejects the copy", async () => {
-  const result = await copyTelegramPhotoToArchive("token", "-100123", 44, 8, photos, async () =>
+  const result = await copyTelegramPhotoToArchive("token", "-100123", photos, async () =>
     new Response(JSON.stringify({ ok: false, description: "forbidden" }), { status: 200 }));
   assert.equal(result.ok, false);
 });
 
 test("rejects missing archive configuration without making a request", async () => {
   let called = false;
-  const result = await copyTelegramPhotoToArchive("token", " ", 44, 8, photos, async () => {
+  const result = await copyTelegramPhotoToArchive("token", " ", photos, async () => {
     called = true;
     return new Response("{}");
   });
