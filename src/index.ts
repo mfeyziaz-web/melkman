@@ -442,6 +442,43 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   } catch { return json({ error: "Telegram delivery unavailable" }, 502); }
   return json({ ok: true });
 }
+const TELEGRAM_WEBHOOK_URL = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook";
+
+async function registerTelegramWebhook(env: Env): Promise<Response> {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
+    return json({ error: "Telegram is not configured" }, 503);
+  }
+  try {
+    const infoResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getWebhookInfo`, {
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    if (!infoResponse.ok) return json({ error: "Telegram registration unavailable" }, 502);
+    const info = await infoResponse.json() as { ok?: boolean; result?: { url?: string } };
+    if (info.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
+    const existingUrl = info.result?.url ?? "";
+    if (existingUrl === TELEGRAM_WEBHOOK_URL) return json({ ok: true, configured: true, alreadyConfigured: true });
+    if (existingUrl !== "") return json({ error: "A different webhook is already configured" }, 409);
+
+    const setResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: TELEGRAM_WEBHOOK_URL,
+        secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+        allowed_updates: ["message"],
+        drop_pending_updates: false
+      }),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    if (!setResponse.ok) return json({ error: "Telegram registration unavailable" }, 502);
+    const result = await setResponse.json() as { ok?: boolean };
+    if (result.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
+    return json({ ok: true, configured: true, alreadyConfigured: false });
+  } catch {
+    return json({ error: "Telegram registration unavailable" }, 502);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -449,6 +486,10 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       const body: HealthResponse = { service: "MELKMAN", status: "ok", version: "0.1.0" };
       return json(body);
+    }
+    if (url.pathname === "/telegram/register-webhook") {
+      if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+      return registerTelegramWebhook(env);
     }
     if (url.pathname === "/telegram/webhook") return handleTelegramWebhook(request, env);
     return json({ error: "Not found" }, 404);
