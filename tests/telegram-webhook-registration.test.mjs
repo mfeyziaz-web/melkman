@@ -45,7 +45,11 @@ test("registration is idempotent when the correct webhook is already set", async
     const response = await invoke();
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, configured: true, alreadyConfigured: true });
-    assert.equal(telegram.calls.length, 1);
+    assert.equal(telegram.calls.length, 2);
+    assert.equal(telegram.calls[1].url.endsWith("/setWebhook"), true);
+    assert.equal(telegram.calls[1].body.url, webhookUrl);
+    assert.equal(telegram.calls[1].body.secret_token, env.TELEGRAM_WEBHOOK_SECRET);
+    assert.equal(telegram.calls[1].body.drop_pending_updates, false);
   } finally { telegram.restore(); }
 });
 
