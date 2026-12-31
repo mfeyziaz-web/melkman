@@ -4,7 +4,7 @@ import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequ
 import { matchPropertiesToRequirement } from "./property-matching.ts";
 import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
 import { canAttachPropertyMedia, findPropertyMediaBySource, listPropertyMedia, claimTelegramMediaIngest, releaseTelegramMediaIngest, completeTelegramMediaIngest } from "./property-media-service.ts";
-import { handleGuidedTelegramUpdate } from "./guided-telegram.ts";
+import { decorateGuidedMessage, handleGuidedTelegramUpdate } from "./guided-telegram.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_WEBHOOK_SETUP_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
@@ -422,8 +422,8 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         }
         if (typeof guided.chatId === "number" && guided.text) {
           const sent = typeof guided.editMessageId === "number"
-            ? await editTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.editMessageId, guided.text, guided.keyboard)
-            : await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.text, guided.keyboard);
+            ? await editTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.editMessageId, decorateGuidedMessage(guided.text), guided.keyboard)
+            : await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, decorateGuidedMessage(guided.text), guided.keyboard);
           if (!sent) return json({ error: "Telegram delivery failed" }, 502);
         }
         return json({ ok: true, guided: true });
