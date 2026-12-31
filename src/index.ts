@@ -58,6 +58,14 @@ async function sendTelegramMessage(token: string, chatId: number, text: string, 
   });
   return response.ok;
 }
+async function editTelegramMessage(token: string, chatId: number, messageId: number, text: string, replyMarkup?: unknown): Promise<boolean> {
+  const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+  });
+  return response.ok;
+}
 async function getUserId(db: D1Database, telegramUserId: number): Promise<string | null> {
   const user = await db.prepare("SELECT id FROM users WHERE telegram_user_id = ?1")
     .bind(String(telegramUserId)).first<{ id: string }>();
@@ -413,7 +421,9 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
           });
         }
         if (typeof guided.chatId === "number" && guided.text) {
-          const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.text, guided.keyboard);
+          const sent = typeof guided.editMessageId === "number"
+            ? await editTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.editMessageId, guided.text, guided.keyboard)
+            : await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.text, guided.keyboard);
           if (!sent) return json({ error: "Telegram delivery failed" }, 502);
         }
         return json({ ok: true, guided: true });
