@@ -70,6 +70,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  if(cb){
   const chatId=cb.message?.chat.id;if(typeof cb.from.id!=="number"||typeof chatId!=="number"||typeof cb.data!=="string")return {handled:true,callbackId:cb.id};
   if(cb.message?.chat.type!=="private")return {handled:true,callbackId:cb.id};
+  const editMessageId=cb.message?.message_id;
   if(cb.data.startsWith("o:")){
    const officeId=cb.data.slice(2);const offices=await listWritableRegistrationOffices(env.DB,cb.from.id);
    const office=offices.find(x=>x.id===officeId);
@@ -81,7 +82,6 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   if(!cb.data.startsWith("g:"))return {handled:false};
   const parts=cb.data.split(":");const token=parts[1]??"",action=parts[2]??"";
-  const editMessageId=cb.message?.message_id;
   const session=await loadGuidedSession(env.DB,cb.from.id,token);
   if(!session)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
   if(session.step==="creating"){
