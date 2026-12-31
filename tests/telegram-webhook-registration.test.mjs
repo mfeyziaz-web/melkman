@@ -7,11 +7,18 @@ const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "test-w
 
 function mockTelegram(existingUrl = "") {
   const calls = [];
+  let infoCalls = 0;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     calls.push({ url, init, body: init.body ? JSON.parse(String(init.body)) : null });
-    if (url.endsWith("/getWebhookInfo")) return Response.json({ ok: true, result: { url: existingUrl } });
+    if (url.endsWith("/getWebhookInfo")) {
+      infoCalls++;
+      return Response.json({ ok: true, result: infoCalls === 1
+        ? { url: existingUrl }
+        : { url: webhookUrl, pending_update_count: 2, last_error_date: 1798678000,
+            last_error_message: "Webhook timeout", allowed_updates: ["message", "callback_query"] } });
+    }
     if (url.endsWith("/setWebhook")) return Response.json({ ok: true, result: true });
     throw new Error("Unexpected Telegram API request");
   };
@@ -30,8 +37,12 @@ test("registration sets the fixed MELKMAN webhook using existing Worker secrets"
   try {
     const response = await invoke();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, configured: true, alreadyConfigured: false });
-    assert.equal(telegram.calls.length, 2);
+    assert.deepEqual(await response.json(), {
+      ok: true, configured: true, alreadyConfigured: false,
+      webhook: { url: webhookUrl, pendingUpdateCount: 2, lastErrorDate: 1798678000,
+        lastErrorMessage: "Webhook timeout", allowedUpdates: ["message", "callback_query"] }
+    });
+    assert.equal(telegram.calls.length, 3);
     assert.equal(telegram.calls[1].body.url, webhookUrl);
     assert.equal(telegram.calls[1].body.secret_token, env.TELEGRAM_WEBHOOK_SECRET);
     assert.deepEqual(telegram.calls[1].body.allowed_updates, ["message", "callback_query"]);
@@ -44,8 +55,13 @@ test("registration is idempotent when the correct webhook is already set", async
   try {
     const response = await invoke();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, configured: true, alreadyConfigured: true });
-    assert.equal(telegram.calls.length, 2);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.configured, true);
+    assert.equal(body.alreadyConfigured, true);
+    assert.equal(body.webhook.url, webhookUrl);
+    assert.equal(body.webhook.pendingUpdateCount, 2);
+    assert.equal(telegram.calls.length, 3);
     assert.equal(telegram.calls[1].url.endsWith("/setWebhook"), true);
     assert.equal(telegram.calls[1].body.url, webhookUrl);
     assert.equal(telegram.calls[1].body.secret_token, env.TELEGRAM_WEBHOOK_SECRET);
