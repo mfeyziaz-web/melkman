@@ -95,6 +95,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
    const allowed=["deal_type","property_type","neighborhood","area_sqm","bedrooms","price","rent_monthly","description","review"];
    if(!allowed.includes(field)||(field==="rent_monthly"&&session.draft.dealType!=="rent"))return {handled:true,chatId,callbackId:cb.id,text:"این فیلد برای ویرایش معتبر نیست.",keyboard:reviewKeyboard(session.callbackToken)};
    if(field==="review")return {handled:true,chatId,callbackId:cb.id,text:guidedReviewText(session),keyboard:reviewKeyboard(session.callbackToken)};
+   session.draft.__editSnapshot=JSON.stringify(session.draft);
    session.step=field as StoredGuidedSession["step"];
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
    return {handled:true,chatId,callbackId:cb.id,text:saved?"ویرایش را انجام دهید.\n"+promptFor(session):"ذخیرهٔ مرحلهٔ ویرایش ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
@@ -129,7 +130,24 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   if(session.step==="deal_type"||session.step==="property_type"){
    const advanced=advanceGuidedRegistration(session,action);if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
+   const editSnapshot=session.draft.__editSnapshot;
+   const editedStep=session.step;
    Object.assign(session,advanced.session);
+   if(editSnapshot){
+    let original:StoredGuidedSession["draft"]|null=null;
+    try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
+    if(original){
+     if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
+     else {
+      const field=editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+      const value=session.draft[field];
+      session.draft={...original,[field]:value};
+      if(value===undefined)delete session.draft[field];
+     }
+     delete session.draft.__editSnapshot;
+     session.step="review";
+    }
+   }
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
    if(!saved)return {handled:true,chatId,callbackId:cb.id,text:"ذخیرهٔ این انتخاب ناموفق بود؛ لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
    return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
@@ -204,7 +222,24 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  if(text==="/cancel"||text==="لغو"){await deleteGuidedSession(env.DB,userId,session.callbackToken);return {handled:true,chatId,text:"ثبت ملک لغو شد."};}
  const advanced=advanceGuidedRegistration(session,text);
  if(!advanced.ok)return {handled:true,chatId,text:advanced.message,keyboard:nextKeyboard(session)};
+ const editSnapshot=session.draft.__editSnapshot;
+ const editedStep=session.step;
  Object.assign(session,advanced.session);
+ if(editSnapshot){
+  let original:StoredGuidedSession["draft"]|null=null;
+  try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
+  if(original){
+   if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
+   else {
+    const field=editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+    const value=session.draft[field];
+    session.draft={...original,[field]:value};
+    if(value===undefined)delete session.draft[field];
+   }
+   delete session.draft.__editSnapshot;
+   session.step="review";
+  }
+ }
  const saved=await saveGuidedSession(env.DB,userId,session);
  if(!saved)return {handled:true,chatId,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
  if(session.step==="review")return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
