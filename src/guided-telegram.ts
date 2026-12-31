@@ -185,7 +185,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   const offices=await listWritableRegistrationOffices(env.DB,userId);
   if(!offices.length)return {handled:true,chatId,text:"برای ثبت ملک، ابتدا باید عضو فعال یک دفتر با دسترسی ثبت باشید."};
-  return {handled:true,chatId,text:"دفتر موردنظر را انتخاب کنید:",keyboard:keyboard(offices.map(o=>[{text:o.name,callback_data:"o:"+o.id}]))};
+  return {handled:true,chatId,text:"دفتر موردنظر را انتخاب کنید:",keyboard:keyboard(offices.map(o=>[{text:"🏢 "+o.name,callback_data:"o:"+o.id}]))};
  }
  const session=await loadGuidedSession(env.DB,userId);
  if(!session)return {handled:false};
