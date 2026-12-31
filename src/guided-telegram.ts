@@ -11,7 +11,7 @@ interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCal
 type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
 type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; editMessageId?:number; };
 export function decorateGuidedMessage(message:string):string {
- if(/^\\p{Extended_Pictographic}/u.test(message))return message;
+ if(["🧾","🏙️","📸","🪄","🏡","🚫","↩️","💰","🛌","📐","📍","🖋️","🤝","🏠","✨","⏳"].some(emoji=>message.startsWith(emoji)))return message;
  const rules:Array<[RegExp,string]>=[[/دفتر|عضو فعال/u,"🏙️"],[/عکس|تصویر|آرشیو/u,"📸"],[/ویرایش/u,"🪄"],[/خلاصه|اطلاعات/u,"🧾"],[/تأیید|پیش‌نویس|ثبت ملک/u,"🏡"],[/لغو/u,"🚫"],[/بازگشت/u,"↩️"],[/قیمت|رهن|اجاره/u,"💰"],[/اتاق خواب/u,"🛌"],[/متراژ/u,"📐"],[/محله/u,"📍"],[/توضیحات/u,"🖋️"],[/نوع معامله/u,"🤝"],[/نوع ملک/u,"🏠"]];
  const match=rules.find(([pattern])=>pattern.test(message));
  return `${match?.[1]??"✨"} ${message}`;
