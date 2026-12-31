@@ -309,3 +309,93 @@ test("a duplicate confirmation cannot create a second property after the atomic 
   assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("INSERT INTO properties")), false);
   assert.equal(calls.some(call => call.kind === "run" && call.sql.includes("INSERT INTO audit_events")), false);
 });
+
+
+test("editing deal type preserves property details and clears incompatible financial values", async () => {
+  const original = {
+    dealType: "rent", propertyType: "apartment", neighborhood: "پونک",
+    areaSqm: 125, bedrooms: 2, mortgageIrr: 500000000, rentMonthlyIrr: 15000000,
+    description: "نورگیر",
+  };
+  const row = {
+    office_id: "office-a", callback_token: "opaque-token", property_id: null,
+    step: "deal_type",
+    draft_json: JSON.stringify({ ...original, __editSnapshot: JSON.stringify(original) }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const updates = [];
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async first() { return sql.includes("FROM property_registration_sessions s") ? row : null; },
+        async run() { updates.push(statement.values); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "change-deal-type", data: "g:opaque-token:sale", from: { id: 101 },
+      message: { chat: { id: 101, type: "private" }, message_id: 20 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  assert.match(result.text, /اطلاعات ملک را بررسی کنید/);
+  const saved = JSON.parse(updates[0][1]);
+  assert.equal(saved.dealType, "sale");
+  assert.equal(saved.propertyType, "apartment");
+  assert.equal(saved.neighborhood, "پونک");
+  assert.equal(saved.areaSqm, 125);
+  assert.equal(saved.bedrooms, 2);
+  assert.equal(saved.description, "نورگیر");
+  assert.equal(saved.mortgageIrr, undefined);
+  assert.equal(saved.rentMonthlyIrr, undefined);
+  assert.equal(saved.__editSnapshot, undefined);
+});
+
+test("editing property type preserves all other property details and financial values", async () => {
+  const original = {
+    dealType: "sale", propertyType: "apartment", neighborhood: "پونک",
+    areaSqm: 125, bedrooms: 2, priceIrr: 12_000_000_000, description: "نورگیر",
+  };
+  const row = {
+    office_id: "office-a", callback_token: "opaque-token", property_id: null,
+    step: "property_type",
+    draft_json: JSON.stringify({ ...original, __editSnapshot: JSON.stringify(original) }),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const updates = [];
+  const db = {
+    prepare(sql) {
+      const statement = {
+        values: [],
+        bind(...values) { statement.values = values; return statement; },
+        async first() { return sql.includes("FROM property_registration_sessions s") ? row : null; },
+        async run() { updates.push(statement.values); return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+  };
+  const result = await handleGuidedTelegramUpdate({
+    callback_query: {
+      id: "change-property-type", data: "g:opaque-token:house", from: { id: 101 },
+      message: { chat: { id: 101, type: "private" }, message_id: 21 },
+    },
+  }, { ...env, DB: db });
+
+  assert.equal(result.handled, true);
+  const saved = JSON.parse(updates[0][1]);
+  assert.equal(saved.dealType, "sale");
+  assert.equal(saved.propertyType, "house");
+  assert.equal(saved.neighborhood, "پونک");
+  assert.equal(saved.areaSqm, 125);
+  assert.equal(saved.bedrooms, 2);
+  assert.equal(saved.priceIrr, 12_000_000_000);
+  assert.equal(saved.description, "نورگیر");
+  assert.equal(saved.__editSnapshot, undefined);
+});
