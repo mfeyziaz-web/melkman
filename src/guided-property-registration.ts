@@ -13,8 +13,8 @@ export type TransitionResult = { ok: true; session: GuidedSession; prompt: strin
 const DEALS: GuidedDealType[] = ["sale", "rent", "mortgage", "participation", "pre_sale"];
 const TYPES: GuidedPropertyType[] = ["apartment", "house", "land", "commercial", "office", "industrial", "other"];
 const labels: Record<GuidedDealType | GuidedPropertyType, string> = {
-  sale: "فروش", rent: "رهن و اجاره", mortgage: "رهن کامل", participation: "مشارکت", pre_sale: "پیش‌فروش",
-  apartment: "آپارتمان", house: "خانه", land: "زمین", commercial: "تجاری", office: "اداری", industrial: "صنعتی", other: "سایر"
+  sale: "🏷️ فروش", rent: "🏠 رهن و اجاره", mortgage: "🔑 رهن کامل", participation: "🤝 مشارکت", pre_sale: "🏗️ پیش‌فروش",
+  apartment: "🏢 آپارتمان", house: "🏡 خانه و ویلا", land: "🌳 زمین", commercial: "🏬 تجاری", office: "🏣 اداری", industrial: "🏭 صنعتی", other: "🧩 سایر"
 };
 export function startGuidedRegistration(officeId: string, now = Date.now()): GuidedSession {
   return { officeId, step: "deal_type", draft: {}, expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString() };
@@ -80,11 +80,11 @@ export function advanceGuidedRegistration(session: GuidedSession, raw: string): 
 }
 export function guidedReviewText(session: GuidedSession): string {
   const d = session.draft;
-  return ["لطفاً اطلاعات ملک را بررسی کنید:", `معامله: ${d.dealType ? labels[d.dealType] : "—"}`,
-    `نوع ملک: ${d.propertyType ? labels[d.propertyType] : "—"}`, `محله: ${d.neighborhood ?? "—"}`,
-    `متراژ: ${d.areaSqm ?? "—"} متر`, `اتاق خواب: ${d.bedrooms ?? "ثبت نشده"}`,
-    `قیمت کل (ریال): ${d.priceIrr ?? "ثبت نشده"}`, `ودیعه/رهن (ریال): ${d.mortgageIrr ?? "ثبت نشده"}`, `اجاره ماهانه (ریال): ${d.rentMonthlyIrr ?? "ثبت نشده"}`,
-    `توضیحات: ${d.description ?? "ثبت نشده"}`, "با تأیید شما، پرونده به‌صورت پیش‌نویس ساخته می‌شود."].join("\n");
+  return ["🧾 لطفاً اطلاعات ملک را بررسی کنید:", `🤝 معامله: ${d.dealType ? labels[d.dealType] : "—"}`,
+    `🏠 نوع ملک: ${d.propertyType ? labels[d.propertyType] : "—"}`, `📍 محله: ${d.neighborhood ?? "—"}`,
+    `📐 متراژ: ${d.areaSqm ?? "—"} متر`, `🛌 اتاق خواب: ${d.bedrooms ?? "ثبت نشده"}`,
+    `💰 قیمت کل (ریال): ${d.priceIrr ?? "ثبت نشده"}`, `🔑 ودیعه/رهن (ریال): ${d.mortgageIrr ?? "ثبت نشده"}`, `💵 اجاره ماهانه (ریال): ${d.rentMonthlyIrr ?? "ثبت نشده"}`,
+    `🖋️ توضیحات: ${d.description ?? "ثبت نشده"}`, "🟢 با تأیید شما، پرونده به‌صورت پیش‌نویس ساخته می‌شود."].join("\n");
 }
 export function goBackGuidedRegistration(session: GuidedSession): GuidedSession | null {
   const previous: Partial<Record<GuidedStep, GuidedStep>> = {
