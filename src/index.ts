@@ -64,7 +64,12 @@ async function editTelegramMessage(token: string, chatId: number, messageId: num
     body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
     signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
   });
-  return response.ok;
+  if (response.ok) return true;
+  try {
+    const body = await response.json() as { ok?: boolean; description?: string };
+    if (body.ok === false && /message is not modified/i.test(body.description ?? "")) return true;
+  } catch { /* Keep the original delivery failure. */ }
+  return false;
 }
 async function getUserId(db: D1Database, telegramUserId: number): Promise<string | null> {
   const user = await db.prepare("SELECT id FROM users WHERE telegram_user_id = ?1")
