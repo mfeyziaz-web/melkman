@@ -166,7 +166,7 @@ test("review offers field-level editing and persists the selected step", async (
   assert.equal(result.text.includes("\\n"), false);
   assert.equal(updates.length, 1);
   assert.equal(updates[0].values[0], "area_sqm");
-  assert.equal(result.keyboard.inline_keyboard[0][0].text, "بازگشت");
+  assert.equal(result.keyboard.inline_keyboard[0][0].text, "↩️ بازگشت");
 });
 
 test("review edit menu omits monthly rent for non-rent deals", async () => {
