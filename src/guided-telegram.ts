@@ -9,7 +9,7 @@ interface TelegramMessage { message_id?: number; text?: string; photo?: Array<{f
 interface TelegramCallback { id:string; data?:string; from:{id?:number}; message?:{chat:{id?:number;type?:string};message_id:number}; }
 interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCallback; }
 type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
-type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; };
+type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; editMessageId?:number; };
 function keyboard(rows:Array<Array<{text:string;callback_data:string}>>):Keyboard{return {inline_keyboard:rows};}
 function optionKeyboard(step:GuidedSession["step"],token:string):Keyboard {
   return keyboard(guidedOptions(step).map(x=>[{text:x.label,callback_data:"g:"+token+":"+x.value}]));
@@ -73,63 +73,64 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   if(cb.data.startsWith("o:")){
    const officeId=cb.data.slice(2);const offices=await listWritableRegistrationOffices(env.DB,cb.from.id);
    const office=offices.find(x=>x.id===officeId);
-   if(!office)return {handled:true,chatId,callbackId:cb.id,text:"این دفتر در دسترس نیست یا مجوز ثبت ندارید."};
+   if(!office)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"این دفتر در دسترس نیست یا مجوز ثبت ندارید."};
    const session=startGuidedRegistration(officeId);
    const stored=await createGuidedSession(env.DB,cb.from.id,officeId,session);
-   if(!stored)return {handled:true,chatId,callbackId:cb.id,text:"جلسهٔ ثبت قبلی وجود دارد یا دسترسی تغییر کرده است. ابتدا آن را ادامه دهید یا لغو کنید."};
-   return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک در دفتر «"+office.name+"» شروع شد.\n"+promptFor(stored),keyboard:nextKeyboard(stored)};
+   if(!stored)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"جلسهٔ ثبت قبلی وجود دارد یا دسترسی تغییر کرده است. ابتدا آن را ادامه دهید یا لغو کنید."};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ثبت ملک در دفتر «"+office.name+"» شروع شد.\n"+promptFor(stored),keyboard:nextKeyboard(stored)};
   }
   if(!cb.data.startsWith("g:"))return {handled:false};
   const parts=cb.data.split(":");const token=parts[1]??"",action=parts[2]??"";
+  const editMessageId=cb.message?.message_id;
   const session=await loadGuidedSession(env.DB,cb.from.id,token);
-  if(!session)return {handled:true,chatId,callbackId:cb.id,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
+  if(!session)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"این دکمه منقضی شده یا دیگر دسترسی ندارید. برای شروع دوباره «ثبت ملک جدید» را بزنید."};
   if(session.step==="creating"){
    const recovery=await recoverCreatingProperty(env,cb.from.id,session);
-   if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,text:"بازیابی وضعیت ساخت پیش‌نویس ناموفق بود؛ لطفاً کمی بعد دوباره /start را بزنید."};
-   if(recovery==="pending")return {handled:true,chatId,callbackId:cb.id,text:"ساخت پیش‌نویس هنوز در حال انجام است؛ کمی بعد دوباره بررسی کنید."};
-   return {handled:true,chatId,callbackId:cb.id,text:recovery==="recovered"?"پیش‌نویس ساخته شد. عکس‌های ملک را ارسال کنید.":"ساخت قبلی کامل نشد؛ اطلاعات برای تأیید دوباره آماده است.",keyboard:recovery==="recovered"?nextKeyboard(session):reviewKeyboard(session.callbackToken)};
+   if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"بازیابی وضعیت ساخت پیش‌نویس ناموفق بود؛ لطفاً کمی بعد دوباره /start را بزنید."};
+   if(recovery==="pending")return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ساخت پیش‌نویس هنوز در حال انجام است؛ کمی بعد دوباره بررسی کنید."};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:recovery==="recovered"?"پیش‌نویس ساخته شد. عکس‌های ملک را ارسال کنید.":"ساخت قبلی کامل نشد؛ اطلاعات برای تأیید دوباره آماده است.",keyboard:recovery==="recovered"?nextKeyboard(session):reviewKeyboard(session.callbackToken)};
   }
   if(action==="edit"&&session.step==="review"){
    const field=parts[3]??"";
-   if(!field)return {handled:true,chatId,callbackId:cb.id,text:"کدام بخش را می‌خواهید ویرایش کنید؟",keyboard:editKeyboard(session.callbackToken,session.draft.dealType)};
+   if(!field)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"کدام بخش را می‌خواهید ویرایش کنید؟",keyboard:editKeyboard(session.callbackToken,session.draft.dealType)};
    const allowed=["deal_type","property_type","neighborhood","area_sqm","bedrooms","price","rent_monthly","description","review"];
-   if(!allowed.includes(field)||(field==="rent_monthly"&&session.draft.dealType!=="rent"))return {handled:true,chatId,callbackId:cb.id,text:"این فیلد برای ویرایش معتبر نیست.",keyboard:reviewKeyboard(session.callbackToken)};
-   if(field==="review")return {handled:true,chatId,callbackId:cb.id,text:guidedReviewText(session),keyboard:reviewKeyboard(session.callbackToken)};
+   if(!allowed.includes(field)||(field==="rent_monthly"&&session.draft.dealType!=="rent"))return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"این فیلد برای ویرایش معتبر نیست.",keyboard:reviewKeyboard(session.callbackToken)};
+   if(field==="review")return {handled:true,chatId,callbackId:cb.id,editMessageId,text:guidedReviewText(session),keyboard:reviewKeyboard(session.callbackToken)};
    session.draft.__editSnapshot=JSON.stringify(session.draft);
    session.step=field as StoredGuidedSession["step"];
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
-   return {handled:true,chatId,callbackId:cb.id,text:saved?"ویرایش را انجام دهید.\n"+promptFor(session):"ذخیرهٔ مرحلهٔ ویرایش ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:saved?"ویرایش را انجام دهید.\n"+promptFor(session):"ذخیرهٔ مرحلهٔ ویرایش ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
   }
-  if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک لغو شد."};}
+  if(action==="cancel"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ثبت ملک لغو شد."};}
   if(session.step==="photos"&&!session.propertyId){
    const recovery=await recoverCreatedProperty(env,cb.from.id,session);
-   if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,text:"بازیابی پیش‌نویس ناموفق بود؛ لطفاً دوباره تلاش کنید."};
-   if(recovery==="recovered")return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس قبلی بازیابی شد. عکس‌های ملک را ارسال کنید.",keyboard:nextKeyboard(session)};
+   if(recovery==="failed")return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"بازیابی پیش‌نویس ناموفق بود؛ لطفاً دوباره تلاش کنید."};
+   if(recovery==="recovered")return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"پیش‌نویس قبلی بازیابی شد. عکس‌های ملک را ارسال کنید.",keyboard:nextKeyboard(session)};
   }
   if(action==="back"){
    const previous=goBackGuidedRegistration(session);
-   if(!previous)return {handled:true,chatId,callbackId:cb.id,text:"در این مرحله امکان بازگشت وجود ندارد."};
+   if(!previous)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"در این مرحله امکان بازگشت وجود ندارد."};
    Object.assign(session,previous);
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
-   return {handled:true,chatId,callbackId:cb.id,text:saved?promptFor(session):"ذخیرهٔ بازگشت ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:saved?promptFor(session):"ذخیرهٔ بازگشت ناموفق بود؛ دوباره تلاش کنید.",keyboard:nextKeyboard(session)};
   }
   if(action==="yes"&&session.step==="review"){
-   if(!await claimGuidedReview(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"این تأیید قبلاً پردازش شده یا جلسه تغییر کرده است."};
+   if(!await claimGuidedReview(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"این تأیید قبلاً پردازش شده یا جلسه تغییر کرده است."};
    const created=await createProperty(env.DB,session.officeId,cb.from.id,propertyInput(session));
-   if(!created.ok){session.step="review";const restored=await saveGuidedSession(env.DB,cb.from.id,session);return {handled:true,chatId,callbackId:cb.id,text:restored?created.message:"ساخت پیش‌نویس ناموفق بود و بازیابی مرحله هم ذخیره نشد؛ لطفاً از ادامهٔ ثبت خودداری کنید و به مدیر اطلاع دهید."};}
+   if(!created.ok){session.step="review";const restored=await saveGuidedSession(env.DB,cb.from.id,session);return {handled:true,chatId,callbackId:cb.id,editMessageId,text:restored?created.message:"ساخت پیش‌نویس ناموفق بود و بازیابی مرحله هم ذخیره نشد؛ لطفاً از ادامهٔ ثبت خودداری کنید و به مدیر اطلاع دهید."};}
    session.propertyId=created.id;session.step="photos";
-   if(!await saveGuidedSession(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ساخته شد، اما ذخیرهٔ مرحلهٔ عکس ناموفق بود. اطلاعات ثبت شده و بازیابی آن در تلاش بعدی انجام می‌شود؛ لطفاً /start را بزنید."};
-   return {handled:true,chatId,callbackId:cb.id,text:"پیش‌نویس ملک ساخته شد.\n"+promptFor(session),keyboard:nextKeyboard(session)};
+   if(!await saveGuidedSession(env.DB,cb.from.id,session))return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"پیش‌نویس ساخته شد، اما ذخیرهٔ مرحلهٔ عکس ناموفق بود. اطلاعات ثبت شده و بازیابی آن در تلاش بعدی انجام می‌شود؛ لطفاً /start را بزنید."};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"پیش‌نویس ملک ساخته شد.\n"+promptFor(session),keyboard:nextKeyboard(session)};
   }
-  if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
+  if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
   if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")){
-   const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
+   const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:advanced.message};
    Object.assign(session,advanced.session);const saved=await saveGuidedSession(env.DB,cb.from.id,session);
-   if(!saved)return {handled:true,chatId,callbackId:cb.id,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
-   return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
+   if(!saved)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:promptFor(session),keyboard:nextKeyboard(session)};
   }
   if(session.step==="deal_type"||session.step==="property_type"){
-   const advanced=advanceGuidedRegistration(session,action);if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,text:advanced.message};
+   const advanced=advanceGuidedRegistration(session,action);if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:advanced.message};
    const editSnapshot=session.draft.__editSnapshot;
    const editedStep=session.step;
    Object.assign(session,advanced.session);
@@ -139,7 +140,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
     if(original){
      if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
      else {
-      const field=editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+      const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
       const value=session.draft[field];
       session.draft={...original,[field]:value};
       if(value===undefined)delete session.draft[field];
@@ -149,10 +150,10 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
     }
    }
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
-   if(!saved)return {handled:true,chatId,callbackId:cb.id,text:"ذخیرهٔ این انتخاب ناموفق بود؛ لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
-   return {handled:true,chatId,callbackId:cb.id,text:promptFor(session),keyboard:nextKeyboard(session)};
+   if(!saved)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ذخیرهٔ این انتخاب ناموفق بود؛ لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
+   return {handled:true,chatId,callbackId:cb.id,editMessageId,text:promptFor(session),keyboard:nextKeyboard(session)};
   }
-  return {handled:true,chatId,callbackId:cb.id,text:"این گزینه در مرحلهٔ فعلی معتبر نیست."};
+  return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"این گزینه در مرحلهٔ فعلی معتبر نیست."};
  }
  if(!msg||typeof msg.from?.id!=="number"||typeof msg.chat?.id!=="number")return {handled:false};
  const chatId=msg.chat.id,userId=msg.from.id;
@@ -231,7 +232,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   if(original){
    if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
    else {
-    const field=editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+    const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
     const value=session.draft[field];
     session.draft={...original,[field]:value};
     if(value===undefined)delete session.draft[field];
