@@ -144,7 +144,13 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
     let original:StoredGuidedSession["draft"]|null=null;
     try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
     if(original){
-     if(editedStep==="deal_type"||editedStep==="property_type")session.draft={...session.draft};
+     if(editedStep==="deal_type"){
+      const dealType=session.draft.dealType;
+      session.draft={...original,dealType};
+      delete session.draft.priceIrr;delete session.draft.mortgageIrr;delete session.draft.rentMonthlyIrr;
+     }else if(editedStep==="property_type"){
+      session.draft={...original,propertyType:session.draft.propertyType};
+     }
      else {
       const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
       const value=session.draft[field];
@@ -236,7 +242,13 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   let original:StoredGuidedSession["draft"]|null=null;
   try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
   if(original){
-   if(editedStep==="deal_type"||editedStep==="property_type")session.draft={...session.draft};
+   if(editedStep==="deal_type"){
+      const dealType=session.draft.dealType;
+      session.draft={...original,dealType};
+      delete session.draft.priceIrr;delete session.draft.mortgageIrr;delete session.draft.rentMonthlyIrr;
+     }else if(editedStep==="property_type"){
+      session.draft={...original,propertyType:session.draft.propertyType};
+     }
    else {
     const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
     const value=session.draft[field];
