@@ -144,9 +144,9 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
     let original:StoredGuidedSession["draft"]|null=null;
     try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
     if(original){
-     if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
+     if(editedStep==="deal_type"||editedStep==="property_type")session.draft={...session.draft};
      else {
-      const field=editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+      const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
       const value=session.draft[field];
       session.draft={...original,[field]:value};
       if(value===undefined)delete session.draft[field];
@@ -236,7 +236,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   let original:StoredGuidedSession["draft"]|null=null;
   try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
   if(original){
-   if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
+   if(editedStep==="deal_type"||editedStep==="property_type")session.draft={...session.draft};
    else {
     const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
     const value=session.draft[field];
