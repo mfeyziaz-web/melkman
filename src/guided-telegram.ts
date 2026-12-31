@@ -10,31 +10,37 @@ interface TelegramCallback { id:string; data?:string; from:{id?:number}; message
 interface GuidedUpdate { message?: TelegramMessage; callback_query?: TelegramCallback; }
 type Keyboard = { inline_keyboard: Array<Array<{text:string;callback_data:string}>> };
 type Result = { handled:boolean; chatId?:number; text?:string; keyboard?:Keyboard; callbackId?:string; editMessageId?:number; };
+export function decorateGuidedMessage(message:string):string {
+ if(/^\\p{Extended_Pictographic}/u.test(message))return message;
+ const rules:Array<[RegExp,string]>=[[/دفتر|عضو فعال/u,"🏙️"],[/عکس|تصویر|آرشیو/u,"📸"],[/ویرایش/u,"🪄"],[/خلاصه|اطلاعات/u,"🧾"],[/تأیید|پیش‌نویس|ثبت ملک/u,"🏡"],[/لغو/u,"🚫"],[/بازگشت/u,"↩️"],[/قیمت|رهن|اجاره/u,"💰"],[/اتاق خواب/u,"🛌"],[/متراژ/u,"📐"],[/محله/u,"📍"],[/توضیحات/u,"🖋️"],[/نوع معامله/u,"🤝"],[/نوع ملک/u,"🏠"]];
+ const match=rules.find(([pattern])=>pattern.test(message));
+ return `${match?.[1]??"✨"} ${message}`;
+}
 function keyboard(rows:Array<Array<{text:string;callback_data:string}>>):Keyboard{return {inline_keyboard:rows};}
 function optionKeyboard(step:GuidedSession["step"],token:string):Keyboard {
   return keyboard(guidedOptions(step).map(x=>[{text:x.label,callback_data:"g:"+token+":"+x.value}]));
 }
-function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"ویرایش اطلاعات",callback_data:"g:"+token+":edit"}],[{text:"بازگشت به توضیحات",callback_data:"g:"+token+":back"}],[{text:"لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
+function reviewKeyboard(token:string):Keyboard{return keyboard([[{text:"🟢 تأیید و ساخت پیش‌نویس",callback_data:"g:"+token+":yes"}],[{text:"🪄 ویرایش اطلاعات",callback_data:"g:"+token+":edit"}],[{text:"↩️ بازگشت به توضیحات",callback_data:"g:"+token+":back"}],[{text:"🚫 لغو ثبت",callback_data:"g:"+token+":cancel"}]]);}
 function editKeyboard(token:string,dealType:GuidedSession["draft"]["dealType"]):Keyboard {
- const fields:Array<[string,string]>=[["نوع معامله","deal_type"],["نوع ملک","property_type"],["محله","neighborhood"],["متراژ","area_sqm"],["اتاق خواب","bedrooms"],[dealType==="rent"?"ودیعه / رهن":"قیمت / رهن","price"]];
- if(dealType==="rent")fields.push(["اجاره ماهانه","rent_monthly"]);
- fields.push(["توضیحات","description"]);
- return keyboard(fields.map(([label,field])=>[{text:label,callback_data:"g:"+token+":edit:"+field}]).concat([[{text:"بازگشت به خلاصه",callback_data:"g:"+token+":edit:review"}]]));
+ const fields:Array<[string,string]>=[["🤝 نوع معامله","deal_type"],["🏠 نوع ملک","property_type"],["📍 محله","neighborhood"],["📐 متراژ","area_sqm"],["🛌 اتاق خواب","bedrooms"],[dealType==="rent"?"💰 ودیعه / رهن":"💰 قیمت / رهن","price"]];
+ if(dealType==="rent")fields.push(["💵 اجاره ماهانه","rent_monthly"]);
+ fields.push(["🖋️ توضیحات","description"]);
+ return keyboard(fields.map(([label,field])=>[{text:label,callback_data:"g:"+token+":edit:"+field}]).concat([[{text:"🧾 بازگشت به خلاصه",callback_data:"g:"+token+":edit:review"}]]));
 }
 function promptFor(session:GuidedSession):string {
   const prompts:Record<GuidedSession["step"],string>={
-    deal_type:"نوع معامله را انتخاب کنید:",property_type:"نوع ملک را انتخاب کنید:",neighborhood:"نام محله را وارد کنید:",
-    area_sqm:"متراژ ملک چند مترمربع است؟",bedrooms:"تعداد اتاق خواب را وارد کنید یا «رد کردن» را بفرستید.",
-    price:session.draft.dealType==="rent"?"مبلغ ودیعه یا رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":session.draft.dealType==="mortgage"?"مبلغ رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":"قیمت کل را به ریال وارد کنید یا «رد کردن» را بفرستید.",rent_monthly:"اجاره ماهانه را به ریال وارد کنید یا «رد کردن» را بفرستید.",
-    description:"توضیحات ملک را بنویسید یا «رد کردن» را بفرستید.",review:guidedReviewText(session),creating:"پیش‌نویس در حال ساخته‌شدن است؛ لطفاً کمی صبر کنید.",photos:"پیش‌نویس ساخته شد. عکس‌های ملک را یکی‌یکی ارسال کنید. برای پایان، «اتمام عکس‌ها» را بفرستید.",
+    deal_type:"🤝 نوع معامله را انتخاب کنید:",property_type:"🏠 نوع ملک را انتخاب کنید:",neighborhood:"📍 نام محله را وارد کنید:",
+    area_sqm:"📐 متراژ ملک چند مترمربع است؟",bedrooms:"🛌 تعداد اتاق خواب را وارد کنید یا «رد کردن» را بفرستید.",
+    price:session.draft.dealType==="rent"?"💰 مبلغ ودیعه یا رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":session.draft.dealType==="mortgage"?"💰 مبلغ رهن را به ریال وارد کنید یا «رد کردن» را بفرستید.":"💰 قیمت کل را به ریال وارد کنید یا «رد کردن» را بفرستید.",rent_monthly:"💵 اجاره ماهانه را به ریال وارد کنید یا «رد کردن» را بفرستید.",
+    description:"🖋️ توضیحات ملک را بنویسید یا «رد کردن» را بفرستید.",review:guidedReviewText(session),creating:"⏳ پیش‌نویس در حال ساخته‌شدن است؛ لطفاً کمی صبر کنید.",photos:"📸 پیش‌نویس ساخته شد. عکس‌های ملک را یکی‌یکی ارسال کنید. برای پایان، «اتمام عکس‌ها» را بفرستید.",
   };return prompts[session.step];
 }
 function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
   if(session.step==="deal_type"||session.step==="property_type")return optionKeyboard(session.step,session.callbackToken);
   if(session.step==="review")return reviewKeyboard(session.callbackToken);
-  if(session.step==="photos")return keyboard([[{text:"اتمام عکس‌ها",callback_data:"g:"+session.callbackToken+":done"}],[{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  if(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")return keyboard([[{text:"رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  return keyboard([[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  if(session.step==="photos")return keyboard([[{text:"🏁 اتمام عکس‌ها",callback_data:"g:"+session.callbackToken+":done"}],[{text:"🚫 لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  if(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")return keyboard([[{text:"⏭️ رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"↩️ بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  return keyboard([[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"🚫 لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
 }
 function propertyCode(session:StoredGuidedSession):string{return "MLK-"+session.callbackToken.toUpperCase();}
 function propertyInput(session:StoredGuidedSession){
@@ -140,7 +146,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
     if(original){
      if(editedStep==="deal_type"||editedStep==="property_type"||editedStep==="neighborhood")session.draft={...session.draft};
      else {
-      const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+      const field=editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
       const value=session.draft[field];
       session.draft={...original,[field]:value};
       if(value===undefined)delete session.draft[field];
