@@ -523,7 +523,37 @@ async function registerTelegramWebhook(request: Request, env: Env): Promise<Resp
     if (!setResponse.ok) return json({ error: "Telegram registration unavailable" }, 502);
     const result = await setResponse.json() as { ok?: boolean };
     if (result.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
-    return json({ ok: true, configured: true, alreadyConfigured: existingUrl === TELEGRAM_WEBHOOK_URL });
+
+    // Verify Telegram's persisted webhook state after setWebhook; never expose credentials.
+    const verifyResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getWebhookInfo`, {
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    if (!verifyResponse.ok) return json({ error: "Telegram webhook verification unavailable" }, 502);
+    const verification = await verifyResponse.json() as {
+      ok?: boolean;
+      result?: {
+        url?: string;
+        pending_update_count?: number;
+        last_error_date?: number;
+        last_error_message?: string;
+        allowed_updates?: string[];
+      };
+    };
+    if (verification.ok !== true || verification.result?.url !== TELEGRAM_WEBHOOK_URL) {
+      return json({ error: "Telegram did not confirm the configured webhook URL" }, 502);
+    }
+    return json({
+      ok: true,
+      configured: true,
+      alreadyConfigured: existingUrl === TELEGRAM_WEBHOOK_URL,
+      webhook: {
+        url: verification.result.url,
+        pendingUpdateCount: verification.result.pending_update_count ?? 0,
+        lastErrorDate: verification.result.last_error_date ?? null,
+        lastErrorMessage: verification.result.last_error_message ?? null,
+        allowedUpdates: verification.result.allowed_updates ?? []
+      }
+    });
   } catch {
     return json({ error: "Telegram registration unavailable" }, 502);
   }
