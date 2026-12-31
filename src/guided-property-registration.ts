@@ -5,6 +5,8 @@ export interface GuidedPropertyDraft {
   dealType?: GuidedDealType; propertyType?: GuidedPropertyType; neighborhood?: string;
   areaSqm?: number; bedrooms?: number; priceIrr?: number; mortgageIrr?: number; rentMonthlyIrr?: number;
   description?: string;
+  /** Internal snapshot used to return a one-field edit directly to review. */
+  __editSnapshot?: string;
 }
 export interface GuidedSession { officeId: string; step: GuidedStep; draft: GuidedPropertyDraft; expiresAt: string; }
 export type TransitionResult = { ok: true; session: GuidedSession; prompt: string } | { ok: false; message: string };
