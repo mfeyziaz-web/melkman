@@ -39,8 +39,8 @@ function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
   if(session.step==="deal_type"||session.step==="property_type")return optionKeyboard(session.step,session.callbackToken);
   if(session.step==="review")return reviewKeyboard(session.callbackToken);
   if(session.step==="photos")return keyboard([[{text:"🏁 اتمام عکس‌ها",callback_data:"g:"+session.callbackToken+":done"}],[{text:"🚫 لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  if(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")return keyboard([[{text:"⏭️ رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"↩️ بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
-  return keyboard([[{text:"بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"🚫 لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  if(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")return keyboard([[{text:"⏭️ رد کردن",callback_data:"g:"+session.callbackToken+":skip"}],[{text:"↩️ بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"🚫 لغو",callback_data:"g:"+session.callbackToken+":cancel"}]]);
+  return keyboard([[{text:"↩️ بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"🚫 لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
 }
 function propertyCode(session:StoredGuidedSession):string{return "MLK-"+session.callbackToken.toUpperCase();}
 function propertyInput(session:StoredGuidedSession){
