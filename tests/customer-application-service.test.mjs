@@ -28,7 +28,7 @@ test("encrypts plaintext customer fields before persistence", async () => {
   assert.ok(insert);
   const values = insert.values;
   assert.notEqual(values[3], "مریم رضایی");
-  assert.match(values[3], /^v1\./);
+  assert.match(values[3], /^v2\.active\./);
   assert.equal(await decryptCustomerFieldWithKeyring(values[3], "office-1", "name", { activeKeyId: "active", keys: { active: aes } }), "مریم رضایی");
   assert.equal(await decryptCustomerFieldWithKeyring(values[4], "office-1", "phone", { activeKeyId: "active", keys: { active: aes } }), "+989121234567");
   assert.equal(await decryptCustomerFieldWithKeyring(values[7], "office-1", "notes", { activeKeyId: "active", keys: { active: aes } }), "تماس عصر");
