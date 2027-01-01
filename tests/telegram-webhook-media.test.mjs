@@ -42,6 +42,13 @@ function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershi
             }
             return { meta: { changes: 1 } };
           }
+          if (sql.includes("SET telegram_file_id")) {
+            if (ingest && ingest.lease_token === statement.values[7]) {
+              ingest.telegram_file_id = statement.values[0];
+              ingest.archive_message_id = statement.values[1];
+            }
+            return { meta: { changes: 1 } };
+          }
           if (sql.includes("SET lease_expires_at")) {
             if (ingest && ingest.lease_token === statement.values[5]) ingest.lease_expires_at = statement.values[0];
             return { meta: { changes: 1 } };
@@ -120,6 +127,10 @@ test("photo webhook archives the image and stores the confirmed archive referenc
     const insert = db.calls.find(call => call.sql.includes("INSERT INTO property_media"));
     assert.equal(insert.values[3], "archived-file");
     assert.equal(insert.values[5], "501");
+    const archiveUpload = requests.find(item => item.url.endsWith("/sendPhoto"));
+    assert.match(archiveUpload.body.caption, /office_id: /);
+    assert.match(archiveUpload.body.caption, /property_id: /);
+    assert.match(archiveUpload.body.caption, /source_message_id: 77/);
   } finally {
     globalThis.fetch = originalFetch;
   }
