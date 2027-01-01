@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/guided-property-registration]
+    branches: [main, feature/guided-property-registration, integration/guided-registration-customer-crypto]
   pull_request:
     branches: [main, feature/guided-property-registration]
 

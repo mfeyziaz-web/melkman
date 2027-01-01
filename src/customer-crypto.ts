@@ -107,6 +107,21 @@ export async function createEncryptedCustomerFields(
   return { nameCiphertext, phoneCiphertext, notesCiphertext, phoneLookupHmac };
 }
 
+export async function createEncryptedCustomerFieldsWithKeyring(
+  input: { name: string; phone?: string | null; notes?: string | null },
+  officeId: string,
+  keyring: CustomerEncryptionKeyring,
+  phoneLookupKeyBase64Url: string
+): Promise<EncryptedCustomerFields> {
+  const [nameCiphertext, phoneCiphertext, notesCiphertext, phoneLookupHmac] = await Promise.all([
+    encryptCustomerFieldWithKeyring(input.name, officeId, "name", keyring),
+    input.phone ? encryptCustomerFieldWithKeyring(input.phone, officeId, "phone", keyring) : Promise.resolve(null),
+    input.notes ? encryptCustomerFieldWithKeyring(input.notes, officeId, "notes", keyring) : Promise.resolve(null),
+    input.phone ? createPhoneLookupHmac(input.phone, phoneLookupKeyBase64Url) : Promise.resolve(null)
+  ]);
+  return { nameCiphertext, phoneCiphertext, notesCiphertext, phoneLookupHmac };
+}
+
 export async function createPhoneLookupHmac(phone: string, phoneLookupKeyBase64Url: string): Promise<string> {
   const normalized = phone.replace(/[\s()-]/g, "");
   if (!/^\+?[0-9]{7,15}$/.test(normalized)) throw new Error("Invalid phone number");

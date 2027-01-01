@@ -26,6 +26,8 @@ The Wrangler configuration is local-development scaffolding. It does not create 
 
 ## Project documents
 
+- [Customer data protection](docs/customer-privacy.md)
+
 - [Initial architecture](docs/architecture.md)
 - [Development roadmap](docs/roadmap.md)
 

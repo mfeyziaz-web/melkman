@@ -6,9 +6,12 @@ import { parseEditRequirementArguments } from "./customer-requirement-command.ts
 import { canAttachPropertyMedia, findPropertyMediaBySource, listPropertyMedia, claimTelegramMediaIngest, releaseTelegramMediaIngest, stageTelegramMediaArchive, completeTelegramMediaIngest } from "./property-media-service.ts";
 import { decorateGuidedMessage, handleGuidedTelegramUpdate } from "./guided-telegram.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
+import { createCustomerFromPlaintext } from "./customer-application-service.ts";
+import { listCustomers, updateCustomerStatus, type CustomerKind, type CustomerStatus } from "./customer-service.ts";
+import { claimTelegramUpdate, completeTelegramUpdate, releaseTelegramUpdate } from "./telegram-update-receipt.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
-interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_WEBHOOK_SETUP_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
-interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; }; callback_query?: { id: string; data?: string; from: { id: number }; message?: { chat: { id: number }; message_id: number }; } }
+interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_WEBHOOK_SETUP_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; CUSTOMER_CRYPTO_CONFIG?: string; DB?: D1Database; }
+interface TelegramUpdate { update_id?: number; message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; }; callback_query?: { id: string; data?: string; from: { id: number }; message?: { chat: { id: number }; message_id: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -20,6 +23,7 @@ function json(data: unknown, status = 200): Response { return new Response(JSON.
 function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof value !== "object" || value === null) return false;
   const update = value as TelegramUpdate;
+  if (update.update_id !== undefined && (typeof update.update_id !== "number" || !Number.isSafeInteger(update.update_id) || update.update_id < 0)) return false;
   const message = update.message;
   if (message !== undefined) {
     if (typeof message !== "object" || message === null) return false;
@@ -205,6 +209,9 @@ function commandHelp(): string {
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
     "/addrequirement دفتر مشتری deal=sale;types=apartment,house;areas=سعادت‌آباد|شهرک غرب;area_min=70;area_max=120;budget_min=50000000000;budget_max=90000000000;bedrooms=2;move_in=2027-02-01 — ثبت نیاز مشتری",
     "/matchproperties دفتر شناسه‌نیازمندی — تطبیق ملک‌های فعال با نیاز مشتری",
+    "/newcustomer دفتر نوع name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes — ثبت رمزگذاری‌شده؛ کارمند باید دریافت رضایت مشتری را تأیید کند",
+    "/customers دفتر — فهرست شناسه و وضعیت مشتریان، بدون نمایش اطلاعات شخصی",
+    "/customerstatus دفتر مشتری وضعیت — تغییر وضعیت (active/inactive/blocked)",
     "/requirements دفتر مشتری — نمایش نیازمندی‌های مشتری",
     "/editrequirement دفتر شناسه‌نیازمندی deal=rent;areas=ونک|جردن;budget_max=300000000 — جایگزینی کامل معیارهای نیازمندی",
     "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید.",
@@ -315,6 +322,46 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
       description: values.description
     });
     return result.ok ? "مشخصات ملک با موفقیت ویرایش شد." : result.message;
+  }
+  if (command === "/newcustomer") {
+    const match = argument.match(/^(\S+)\s+(buyer|seller|tenant|landlord|other)(?:\s+([\s\S]*))?$/i);
+    const officeId = match?.[1] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId) || !match) {
+      return "نمونه: /newcustomer شناسه‌دفتر buyer name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes";
+    }
+    const values = parseKeyValues(match[3] ?? "");
+    if (!values || !values.name?.trim()) return "نام مشتری الزامی است؛ فیلدها را با ; جدا کنید.";
+    const allowed = new Set(["name", "phone", "notes", "consent"]);
+    if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از فیلدهای مشتری ناشناخته است.";
+    if (values.consent !== "yes") return "پیش از ثبت، رضایت مشتری را خارج از ربات دریافت کنید؛ consent=yes فقط تأیید کارمند از دریافت آن است.";
+    if (!env.CUSTOMER_CRYPTO_CONFIG) return "ثبت مشتری موقتاً غیرفعال است؛ تنظیم امن کلید رمزنگاری هنوز انجام نشده است.";
+    const result = await createCustomerFromPlaintext(db, officeId, telegramUserId, {
+      customerKind: match[2]!.toLowerCase() as CustomerKind,
+      name: values.name.trim(),
+      phone: values.phone?.trim() || null,
+      notes: values.notes?.trim() || null,
+      consentRecordedAt: new Date().toISOString()
+    }, env.CUSTOMER_CRYPTO_CONFIG);
+    return result.ok ? "مشتری با موفقیت و به‌صورت رمزگذاری‌شده ثبت شد (رضایت دریافت‌شده توسط کارمند تأیید شد). شناسه: " + result.id : result.message;
+  }
+  if (command === "/customers") {
+    const officeId = argument.trim();
+    if (!/^[0-9a-f-]{36}$/i.test(officeId)) return "نمونه: /customers شناسه‌دفتر";
+    const result = await listCustomers(db, officeId, telegramUserId);
+    if (!result.ok) return result.message;
+    if (!result.rows.length) return "مشتری‌ای در این دفتر ثبت نشده است.";
+    return ["فهرست مشتریان (بدون اطلاعات شخصی):", ...result.rows.map((row, i) =>
+      `${i + 1}. ${row.customer_kind} | ${row.status}\nشناسه: ${row.id}`
+    )].join("\n\n");
+  }
+  if (command === "/customerstatus") {
+    const parts = argument.split(/\s+/).filter(Boolean);
+    const [officeId = "", customerId = "", status] = parts;
+    if (parts.length !== 3 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(customerId)) {
+      return "نمونه: /customerstatus شناسه‌دفتر شناسه‌مشتری inactive";
+    }
+    const result = await updateCustomerStatus(db, officeId, telegramUserId, customerId, status as CustomerStatus);
+    return result.ok ? "وضعیت مشتری به‌روزرسانی شد." : result.message;
   }
   if (command === "/addrequirement") {
     const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
@@ -433,6 +480,25 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   let update: unknown;
   try { update = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!isTelegramUpdate(update)) return json({ error: "Invalid Telegram update" }, 400);
+  const telegramUpdate = update as TelegramUpdate;
+  const updateId = telegramUpdate.update_id;
+  let receiptLeaseToken: string | null = null;
+  const receiptChatId = telegramUpdate.message?.chat?.id ?? telegramUpdate.callback_query?.message?.chat?.id;
+  if (env.DB && updateId !== undefined) {
+    try {
+      const claim = await claimTelegramUpdate(env.DB, updateId);
+      if (claim.status === "completed") {
+        if (typeof receiptChatId === "number") {
+          const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, receiptChatId,
+            "این درخواست قبلاً پردازش شده است؛ برای بررسی نتیجه از دستور مرتبط استفاده کنید.");
+          return sent ? json({ ok: true, duplicate: true }) : json({ error: "Telegram delivery failed" }, 502);
+        }
+        return json({ ok: true, duplicate: true });
+      }
+      if (claim.status === "busy") return json({ error: "Telegram update is already processing" }, 503);
+      receiptLeaseToken = claim.leaseToken;
+    } catch { return json({ error: "Telegram update receipt unavailable" }, 503); }
+  }
   if (env.DB && (update.message || update.callback_query)) {
     try {
       const guided = await handleGuidedTelegramUpdate(update, {
@@ -441,6 +507,13 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         TELEGRAM_ARCHIVE_CHAT_ID: env.TELEGRAM_ARCHIVE_CHAT_ID
       });
       if (guided.handled) {
+        // Persist completion before reply delivery so a Telegram retry cannot
+        // repeat a side effect merely because the reply failed to send.
+        if (receiptLeaseToken && env.DB && updateId !== undefined) {
+          const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+          if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+          receiptLeaseToken = null;
+        }
         if (guided.callbackId) {
           await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
             method: "POST", headers: { "content-type": "application/json" },
@@ -456,14 +529,26 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         }
         return json({ ok: true, guided: true });
       }
-    } catch { return json({ error: "Guided registration unavailable" }, 502); }
+    } catch {
+      if (receiptLeaseToken && env.DB && updateId !== undefined) {
+        try { await releaseTelegramUpdate(env.DB, updateId, receiptLeaseToken); } catch { /* lease expiry permits recovery */ }
+      }
+      return json({ error: "Guided registration unavailable" }, 502);
+    }
   }
-  const message = update.message;
+  const message = telegramUpdate.message;
   const chatId = message?.chat?.id;
   const telegramUserId = message?.from?.id;
   const text = message?.text;
   const caption = message?.caption;
-  if (typeof chatId !== "number" || typeof telegramUserId !== "number") return json({ ok: true, ignored: true });
+  if (typeof chatId !== "number" || typeof telegramUserId !== "number") {
+    if (receiptLeaseToken && env.DB && updateId !== undefined) {
+      const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+      if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+      receiptLeaseToken = null;
+    }
+    return json({ ok: true, ignored: true });
+  }
   try {
     let reply = "";
     if (typeof text === "string") {
@@ -526,11 +611,26 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         }
       }
     } else {
+      if (receiptLeaseToken && env.DB && updateId !== undefined) {
+        const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+        if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+        receiptLeaseToken = null;
+      }
       return json({ ok: true, ignored: true });
+    }
+    if (receiptLeaseToken && env.DB && updateId !== undefined) {
+      const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+      if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+      receiptLeaseToken = null;
     }
     const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, reply);
     if (!sent) return json({ error: "Telegram delivery failed" }, 502);
-  } catch { return json({ error: "Telegram delivery unavailable" }, 502); }
+  } catch {
+    if (receiptLeaseToken && env.DB && updateId !== undefined) {
+      try { await releaseTelegramUpdate(env.DB, updateId, receiptLeaseToken); } catch { /* lease expiry permits recovery */ }
+    }
+    return json({ error: "Telegram delivery unavailable" }, 502);
+  }
   return json({ ok: true });
 }
 const TELEGRAM_WEBHOOK_URL = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook";

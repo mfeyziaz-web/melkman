@@ -40,4 +40,8 @@ Before any real customer data is accepted:
 
 ## Current Telegram scope
 
-Customer service, crypto, and the bounded rotation service are repository-level components only. No Telegram command accepts customer name, phone, or notes yet. No Worker has been deployed for this workflow and no production customer data has been stored. This remains blocked until all release gates above are completed and reviewed.
+- The integration branch includes `/newcustomer`, `/customers`, and `/customerstatus`. The `/newcustomer` command accepts a name, optional phone and notes, plus `consent=yes`; the flag is only an office operator's attestation that consent was obtained separately. It is not direct customer confirmation or independent proof of consent.
+- The command encrypts customer fields in Worker memory before D1 persistence. This protects the D1 values at rest, but it does **not** make Telegram an end-to-end encrypted intake channel: Telegram receives the submitted plaintext message. Use this flow only for ordinary contact details; never send identity documents, bank details, passwords, or other highly sensitive material.
+- Customer listing returns only record IDs, customer type, and status. A role-checked customer detail retrieval/decryption workflow is not implemented.
+- The integration remains an unmerged draft PR. No production Worker deployment, production migration 0007, or production customer data write has been performed for this workflow.
+- Production use remains blocked until the runtime secret is configured and tested on the dedicated Worker, the detail retrieval/decryption and operational privacy controls are reviewed, and retention, export, correction, and deletion procedures are defined.
