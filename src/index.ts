@@ -539,7 +539,14 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const telegramUserId = message?.from?.id;
   const text = message?.text;
   const caption = message?.caption;
-  if (typeof chatId !== "number" || typeof telegramUserId !== "number") return json({ ok: true, ignored: true });
+  if (typeof chatId !== "number" || typeof telegramUserId !== "number") {
+    if (receiptLeaseToken && env.DB && updateId !== undefined) {
+      const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+      if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+      receiptLeaseToken = null;
+    }
+    return json({ ok: true, ignored: true });
+  }
   try {
     let reply = "";
     if (typeof text === "string") {
