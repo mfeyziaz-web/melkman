@@ -3,11 +3,12 @@ import { createProperty, generateListingDraft, listProperties, searchProperties,
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.ts";
 import { matchPropertiesToRequirement } from "./property-matching.ts";
 import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
-import { canAttachPropertyMedia, listPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
+import { canAttachPropertyMedia, findPropertyMediaBySource, listPropertyMedia, claimTelegramMediaIngest, releaseTelegramMediaIngest, stageTelegramMediaArchive, completeTelegramMediaIngest } from "./property-media-service.ts";
+import { decorateGuidedMessage, handleGuidedTelegramUpdate } from "./guided-telegram.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
-interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
-interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
+interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_WEBHOOK_SETUP_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
+interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; }; callback_query?: { id: string; data?: string; from: { id: number }; message?: { chat: { id: number }; message_id: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -18,19 +19,36 @@ function json(data: unknown, status = 200): Response { return new Response(JSON.
 
 function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof value !== "object" || value === null) return false;
-  const message = (value as TelegramUpdate).message;
-  if (message === undefined) return true;
-  if (typeof message !== "object" || message === null) return false;
-  const candidate = message as TelegramUpdate["message"];
-  if (candidate?.text !== undefined && typeof candidate.text !== "string") return false;
-  if (candidate?.caption !== undefined && typeof candidate.caption !== "string") return false;
-  if (candidate?.message_id !== undefined && (typeof candidate.message_id !== "number" || !Number.isSafeInteger(candidate.message_id))) return false;
-  if (candidate?.photo !== undefined && (!Array.isArray(candidate.photo) || candidate.photo.some(photo =>
-    typeof photo !== "object" || photo === null || typeof photo.file_id !== "string" ||
-    typeof photo.width !== "number" || typeof photo.height !== "number"
-  ))) return false;
-  for (const identity of [candidate?.from?.id, candidate?.chat?.id]) {
-    if (identity !== undefined && (typeof identity !== "number" || !Number.isSafeInteger(identity))) return false;
+  const update = value as TelegramUpdate;
+  const message = update.message;
+  if (message !== undefined) {
+    if (typeof message !== "object" || message === null) return false;
+    const candidate = message as TelegramUpdate["message"];
+    if (candidate?.text !== undefined && typeof candidate.text !== "string") return false;
+    if (candidate?.caption !== undefined && typeof candidate.caption !== "string") return false;
+    if (candidate?.message_id !== undefined && (typeof candidate.message_id !== "number" || !Number.isSafeInteger(candidate.message_id))) return false;
+    if (candidate?.photo !== undefined && (!Array.isArray(candidate.photo) || candidate.photo.some(photo =>
+      typeof photo !== "object" || photo === null || typeof photo.file_id !== "string" ||
+      typeof photo.width !== "number" || typeof photo.height !== "number"
+    ))) return false;
+    for (const identity of [candidate?.from?.id, candidate?.chat?.id]) {
+      if (identity !== undefined && (typeof identity !== "number" || !Number.isSafeInteger(identity))) return false;
+    }
+  }
+  const callback = update.callback_query;
+  if (callback !== undefined) {
+    if (typeof callback !== "object" || callback === null ||
+        typeof callback.id !== "string" || !callback.id ||
+        typeof callback.from !== "object" || callback.from === null ||
+        typeof callback.from.id !== "number" || !Number.isSafeInteger(callback.from.id) ||
+        (callback.data !== undefined && typeof callback.data !== "string")) return false;
+    if (callback.message !== undefined) {
+      const message = callback.message;
+      if (typeof message !== "object" || message === null ||
+          typeof message.message_id !== "number" || !Number.isSafeInteger(message.message_id) ||
+          typeof message.chat !== "object" || message.chat === null ||
+          typeof message.chat.id !== "number" || !Number.isSafeInteger(message.chat.id)) return false;
+    }
   }
   return true;
 }
@@ -50,12 +68,31 @@ function parseKeyValues(raw: string): Record<string, string> | null {
   }
   return output;
 }
-async function sendTelegramMessage(token: string, chatId: number, text: string): Promise<boolean> {
-  const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
-  });
-  return response.ok;
+async function telegramApiSucceeded(response: Response, allowUnmodified = false): Promise<boolean> {
+  if (!response.ok) return false;
+  let payload: { ok?: boolean; description?: string };
+  try { payload = await response.json() as { ok?: boolean; description?: string }; }
+  catch { return false; }
+  return payload.ok === true || (allowUnmodified && payload.ok === false && /message is not modified/i.test(payload.description ?? ""));
+}
+async function sendTelegramMessage(token: string, chatId: number, text: string, replyMarkup?: unknown): Promise<boolean> {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    return await telegramApiSucceeded(response);
+  } catch { return false; }
+}
+async function editTelegramMessage(token: string, chatId: number, messageId: number, text: string, replyMarkup?: unknown): Promise<boolean> {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    return await telegramApiSucceeded(response, true);
+  } catch { return false; }
 }
 async function getUserId(db: D1Database, telegramUserId: number): Promise<string | null> {
   const user = await db.prepare("SELECT id FROM users WHERE telegram_user_id = ?1")
@@ -396,6 +433,31 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   let update: unknown;
   try { update = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!isTelegramUpdate(update)) return json({ error: "Invalid Telegram update" }, 400);
+  if (env.DB && (update.message || update.callback_query)) {
+    try {
+      const guided = await handleGuidedTelegramUpdate(update, {
+        DB: env.DB,
+        TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN,
+        TELEGRAM_ARCHIVE_CHAT_ID: env.TELEGRAM_ARCHIVE_CHAT_ID
+      });
+      if (guided.handled) {
+        if (guided.callbackId) {
+          await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ callback_query_id: guided.callbackId }),
+            signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+          });
+        }
+        if (typeof guided.chatId === "number" && guided.text) {
+          const sent = typeof guided.editMessageId === "number"
+            ? await editTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.editMessageId, decorateGuidedMessage(guided.text), guided.keyboard)
+            : await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, decorateGuidedMessage(guided.text), guided.keyboard);
+          if (!sent) return json({ error: "Telegram delivery failed" }, 502);
+        }
+        return json({ ok: true, guided: true });
+      }
+    } catch { return json({ error: "Guided registration unavailable" }, 502); }
+  }
   const message = update.message;
   const chatId = message?.chat?.id;
   const telegramUserId = message?.from?.id;
@@ -403,7 +465,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const caption = message?.caption;
   if (typeof chatId !== "number" || typeof telegramUserId !== "number") return json({ ok: true, ignored: true });
   try {
-    let reply: string;
+    let reply = "";
     if (typeof text === "string") {
       reply = await handleCommand(text, telegramUserId, chatId, env);
     } else if (typeof caption === "string" && Array.isArray(message?.photo) && typeof message?.message_id === "number") {
@@ -418,20 +480,49 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       } else if (!await canAttachPropertyMedia(env.DB, officeId, telegramUserId, propertyId)) {
         reply = "برای افزودن عکس به این ملک دسترسی ندارید یا ملک در دفتر انتخاب‌شده وجود ندارد.";
       } else {
-        const archived = await copyTelegramPhotoToArchive(
-          env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, message.photo
-        );
-        if (!archived.ok) {
-          reply = archived.message;
+        const claim = await claimTelegramMediaIngest(env.DB, officeId, propertyId, chatId, message.message_id);
+        if (claim.status === "completed") {
+          reply = "این عکس قبلاً ثبت شده است و دوباره ذخیره نشد.";
+        } else if (claim.status === "busy") {
+          reply = "درخواست این عکس در حال پردازش است؛ کمی بعد دوباره بررسی کنید.";
         } else {
-          const saved = await registerPropertyMedia(env.DB, officeId, telegramUserId, propertyId, {
-            telegramFileId: archived.archived.fileId,
-            mediaKind: "photo",
-            archiveMessageId: archived.archived.archiveMessageId
-          });
-          reply = saved.ok
-            ? "عکس با موفقیت در آرشیو خصوصی ذخیره و به پروندهٔ ملک متصل شد."
-            : "عکس در آرشیو کپی شد، اما ثبت ارجاع در پایگاه داده انجام نشد؛ برای جلوگیری از گم‌شدن فایل، شناسهٔ پیام آرشیو را به مدیر اطلاع دهید: " + archived.archived.archiveMessageId;
+          let archivedRef = claim.archived;
+          if (!archivedRef) {
+            const archiveCaption = [
+              "🏡 MELKMAN",
+              `office_id: ${officeId}`,
+              `property_id: ${propertyId}`,
+              `source_chat_id: ${chatId}`,
+              `source_message_id: ${message.message_id}`,
+              "media_kind: photo"
+            ].join("\n");
+            const archived = await copyTelegramPhotoToArchive(
+              env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, message.photo, fetch,
+              archiveCaption
+            );
+            if (!archived.ok) {
+              await releaseTelegramMediaIngest(env.DB, officeId, propertyId, chatId, message.message_id, claim.leaseToken);
+              reply = archived.message;
+            } else {
+              archivedRef = { telegramFileId: archived.archived.fileId, archiveMessageId: archived.archived.archiveMessageId };
+              const staged = await stageTelegramMediaArchive(
+                env.DB, officeId, propertyId, chatId, message.message_id, claim.leaseToken, archivedRef
+              );
+              if (!staged) {
+                archivedRef = undefined;
+                reply = "عکس به آرشیو منتقل شد، اما ذخیرهٔ مرحله‌ای شناسهٔ آرشیو ناموفق بود. برای جلوگیری از عکس تکراری، لطفاً آن را دوباره ارسال نکنید و مدیر بررسی کند.";
+              }
+            }
+          }
+          if (archivedRef) {
+            const saved = await completeTelegramMediaIngest(
+              env.DB, officeId, propertyId, telegramUserId, chatId, message.message_id, claim.leaseToken,
+              { telegramFileId: archivedRef.telegramFileId, mediaKind: "photo", archiveMessageId: archivedRef.archiveMessageId }
+            );
+            reply = saved.ok
+              ? "عکس با موفقیت در آرشیو خصوصی ذخیره و به پروندهٔ ملک متصل شد."
+              : "عکس در آرشیو ثبت شده و شناسهٔ آن نگهداری شد؛ ثبت نهایی در پرونده ناموفق بود. تلاش بعدی بدون کپی دوباره ادامه می‌یابد.";
+          }
         }
       }
     } else {
@@ -444,7 +535,23 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
 }
 const TELEGRAM_WEBHOOK_URL = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook";
 
-async function registerTelegramWebhook(env: Env): Promise<Response> {
+function constantTimeSecretMatch(provided: string, expected: string): boolean {
+  const a = new TextEncoder().encode(provided);
+  const b = new TextEncoder().encode(expected);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) difference |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return difference === 0;
+}
+
+async function registerTelegramWebhook(request: Request, env: Env): Promise<Response> {
+  if (!env.TELEGRAM_WEBHOOK_SETUP_SECRET) {
+    return json({ error: "Webhook setup authentication is not configured" }, 503);
+  }
+  const suppliedSecret = request.headers.get("x-melkman-setup-secret") ?? "";
+  if (!constantTimeSecretMatch(suppliedSecret, env.TELEGRAM_WEBHOOK_SETUP_SECRET)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
     return json({ error: "Telegram is not configured" }, 503);
   }
@@ -456,8 +563,11 @@ async function registerTelegramWebhook(env: Env): Promise<Response> {
     const info = await infoResponse.json() as { ok?: boolean; result?: { url?: string } };
     if (info.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
     const existingUrl = info.result?.url ?? "";
-    if (existingUrl === TELEGRAM_WEBHOOK_URL) return json({ ok: true, configured: true, alreadyConfigured: true });
-    if (existingUrl !== "") return json({ error: "A different webhook is already configured" }, 409);
+    if (existingUrl !== "" && existingUrl !== TELEGRAM_WEBHOOK_URL) {
+      return json({ error: "A different webhook is already configured" }, 409);
+    }
+    // getWebhookInfo does not expose the configured secret_token. Reapply setWebhook
+    // even when the URL matches so the current Worker secret is synchronized.
 
     const setResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`, {
       method: "POST",
@@ -465,7 +575,7 @@ async function registerTelegramWebhook(env: Env): Promise<Response> {
       body: JSON.stringify({
         url: TELEGRAM_WEBHOOK_URL,
         secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-        allowed_updates: ["message"],
+        allowed_updates: ["message", "callback_query"],
         drop_pending_updates: false
       }),
       signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
@@ -473,7 +583,37 @@ async function registerTelegramWebhook(env: Env): Promise<Response> {
     if (!setResponse.ok) return json({ error: "Telegram registration unavailable" }, 502);
     const result = await setResponse.json() as { ok?: boolean };
     if (result.ok !== true) return json({ error: "Telegram registration unavailable" }, 502);
-    return json({ ok: true, configured: true, alreadyConfigured: false });
+
+    // Verify Telegram's persisted webhook state after setWebhook; never expose credentials.
+    const verifyResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getWebhookInfo`, {
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    if (!verifyResponse.ok) return json({ error: "Telegram webhook verification unavailable" }, 502);
+    const verification = await verifyResponse.json() as {
+      ok?: boolean;
+      result?: {
+        url?: string;
+        pending_update_count?: number;
+        last_error_date?: number;
+        last_error_message?: string;
+        allowed_updates?: string[];
+      };
+    };
+    if (verification.ok !== true || verification.result?.url !== TELEGRAM_WEBHOOK_URL) {
+      return json({ error: "Telegram did not confirm the configured webhook URL" }, 502);
+    }
+    return json({
+      ok: true,
+      configured: true,
+      alreadyConfigured: existingUrl === TELEGRAM_WEBHOOK_URL,
+      webhook: {
+        url: verification.result.url,
+        pendingUpdateCount: verification.result.pending_update_count ?? 0,
+        lastErrorDate: verification.result.last_error_date ?? null,
+        lastErrorMessage: verification.result.last_error_message ?? null,
+        allowedUpdates: verification.result.allowed_updates ?? []
+      }
+    });
   } catch {
     return json({ error: "Telegram registration unavailable" }, 502);
   }
@@ -489,7 +629,7 @@ export default {
     }
     if (url.pathname === "/telegram/register-webhook") {
       if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-      return registerTelegramWebhook(env);
+      return registerTelegramWebhook(request, env);
     }
     if (url.pathname === "/telegram/webhook") return handleTelegramWebhook(request, env);
     return json({ error: "Not found" }, 404);

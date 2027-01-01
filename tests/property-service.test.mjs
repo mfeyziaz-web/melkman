@@ -210,3 +210,24 @@ test("generates listing drafts only for active office members and draft/active p
   const closed = await generateListingDraft(makeDb({ user_id: "u1", role: "agent", status: "active" }, { ...row, status: "sold" }), "office-a", 123, "p1");
   assert.equal(closed.ok, false);
 });
+
+test("validates guided bedrooms and monetary fields", () => {
+  assert.equal(validatePropertyInput({ ...valid, bedrooms: 2, priceTotalIrr: 50000000000 }), null);
+  assert.notEqual(validatePropertyInput({ ...valid, bedrooms: 31 }), null);
+  assert.notEqual(validatePropertyInput({ ...valid, rentMonthlyIrr: -1 }), null);
+  assert.notEqual(validatePropertyUpdate({ mortgageIrr: 1.5 }), null);
+});
+test("guided property update maps bedroom and price fields to database columns", async () => {
+  const db = mutationDb();
+  const original = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = original(sql);
+    if (sql.includes("FROM users u JOIN office_memberships")) statement.first = async () => ({ user_id: "user-1", role: "agent", status: "active" });
+    return statement;
+  };
+  const result = await updateProperty(db, "office-a", 123, "property-1", { bedrooms: 2, priceTotalIrr: 50000000000 });
+  assert.equal(result.ok, true);
+  assert.ok(db.calls[1].sql.includes("bedrooms = ?1"));
+  assert.ok(db.calls[1].sql.includes("price_total_irr = ?2"));
+  assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, 50000000000]);
+});

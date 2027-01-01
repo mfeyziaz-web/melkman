@@ -8,6 +8,10 @@ export interface PropertyInput {
   dealType: DealType;
   propertyType: PropertyType;
   areaSqm?: number | null;
+  bedrooms?: number | null;
+  priceTotalIrr?: number | null;
+  mortgageIrr?: number | null;
+  rentMonthlyIrr?: number | null;
   neighborhood?: string | null;
   description?: string | null;
 }
@@ -49,6 +53,8 @@ export function validatePropertyInput(input: PropertyInput): string | null {
   if (!DEAL_TYPES.includes(input.dealType)) return "نوع معامله معتبر نیست.";
   if (!PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
   if (input.areaSqm !== undefined && input.areaSqm !== null && (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
+  if (input.bedrooms !== undefined && input.bedrooms !== null && (!Number.isInteger(input.bedrooms) || input.bedrooms < 0 || input.bedrooms > 30)) return "تعداد اتاق باید عدد صحیح بین صفر تا ۳۰ باشد.";
+  for (const amount of [input.priceTotalIrr, input.mortgageIrr, input.rentMonthlyIrr]) if (amount !== undefined && amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return "مبلغ باید عدد صحیح و نامنفی باشد.";
   if (input.neighborhood !== undefined && input.neighborhood !== null && input.neighborhood.trim().length > 100) return "نام محله حداکثر ۱۰۰ نویسه است.";
   if (input.description !== undefined && input.description !== null && input.description.length > 3000) return "توضیحات حداکثر ۳۰۰۰ نویسه است.";
   return null;
@@ -64,6 +70,8 @@ export function validatePropertyUpdate(input: PropertyUpdateInput): string | nul
   if (input.propertyType !== undefined && !PROPERTY_TYPES.includes(input.propertyType)) return "نوع ملک معتبر نیست.";
   if (input.areaSqm !== undefined && input.areaSqm !== null &&
       (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0 || input.areaSqm > 1000000)) return "متراژ باید عددی مثبت و معتبر باشد.";
+  if (input.bedrooms !== undefined && input.bedrooms !== null && (!Number.isInteger(input.bedrooms) || input.bedrooms < 0 || input.bedrooms > 30)) return "تعداد اتاق باید عدد صحیح بین صفر تا ۳۰ باشد.";
+  for (const amount of [input.priceTotalIrr, input.mortgageIrr, input.rentMonthlyIrr]) if (amount !== undefined && amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return "مبلغ باید عدد صحیح و نامنفی باشد.";
   if (input.neighborhood !== undefined && input.neighborhood !== null && input.neighborhood.trim().length > 100) return "نام محله حداکثر ۱۰۰ نویسه است.";
   if (input.description !== undefined && input.description !== null && input.description.length > 3000) return "توضیحات حداکثر ۳۰۰۰ نویسه است.";
   return null;
@@ -88,10 +96,11 @@ export async function createProperty(
   try {
     const results = await db.batch([
       db.prepare(`INSERT INTO properties
-        (id, office_id, property_code, deal_type, property_type, status, area_sqm, neighborhood, description, created_at, updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?8, ?9, ?9)`)
+        (id, office_id, property_code, deal_type, property_type, status, area_sqm, bedrooms, price_total_irr, mortgage_irr, rent_monthly_irr, neighborhood, description, created_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)`)
         .bind(id, officeId, input.propertyCode.trim(), input.dealType, input.propertyType,
-          input.areaSqm ?? null, input.neighborhood?.trim() || null, input.description?.trim() || null, now),
+          input.areaSqm ?? null, input.bedrooms ?? null, input.priceTotalIrr ?? null, input.mortgageIrr ?? null,
+          input.rentMonthlyIrr ?? null, input.neighborhood?.trim() || null, input.description?.trim() || null, now),
       db.prepare(`INSERT INTO audit_events
         (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
         SELECT ?1, ?2, ?3, 'property.created', 'property', ?4, ?5, ?6
@@ -223,7 +232,9 @@ export async function updateProperty(
   if (!member || !canWriteOfficeProperty(member)) return { ok: false, message: "برای ویرایش ملک دسترسی فعال و مجاز ندارید." };
   const columns: Record<keyof PropertyInput, string> = {
     propertyCode: "property_code", dealType: "deal_type", propertyType: "property_type",
-    areaSqm: "area_sqm", neighborhood: "neighborhood", description: "description"
+    areaSqm: "area_sqm", bedrooms: "bedrooms", priceTotalIrr: "price_total_irr",
+    mortgageIrr: "mortgage_irr", rentMonthlyIrr: "rent_monthly_irr",
+    neighborhood: "neighborhood", description: "description"
   };
   const values: unknown[] = [];
   const assignments: string[] = [];

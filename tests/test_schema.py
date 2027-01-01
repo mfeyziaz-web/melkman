@@ -116,6 +116,30 @@ class SchemaTests(unittest.TestCase):
             )
 
 
+    def test_duplicate_source_telegram_message_is_rejected_for_same_property(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        values = ("media-a", "office-a", "property-a", "file-a", "photo", "900", 0, "now", "tg-100", 42)
+        self.db.execute("""INSERT INTO property_media
+            (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", values)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO property_media
+                (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                ("media-b", "office-a", "property-a", "file-b", "photo", "901", 1, "now", "tg-100", 42))
+
+    def test_same_telegram_message_can_be_used_for_different_properties(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        self.insert_property("office-a", "property-b", "A-002")
+        for media_id, property_id in (("media-a", "property-a"), ("media-b", "property-b")):
+            self.db.execute("""INSERT INTO property_media
+                (id, office_id, property_id, telegram_file_id, media_kind, archive_message_id, position, created_at, source_chat_id, source_message_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (media_id, "office-a", property_id, "file-" + media_id, "photo", "900", 0, "now", "tg-100", 42))
+
+    def test_source_message_idempotency_index_exists(self):
+        indexes = {row[1] for row in self.db.execute("PRAGMA index_list('property_media')")}
+        self.assertIn("idx_property_media_source_message", indexes)
     def test_media_listing_index_covers_office_property_order(self):
         indexes = {row[1] for row in self.db.execute("PRAGMA index_list('property_media')")}
         self.assertIn("idx_property_media_office_property_position_created", indexes)
@@ -146,6 +170,90 @@ class SchemaTests(unittest.TestCase):
             ("office-a", "sale"),
         ).fetchall()
         self.assertTrue(any("idx_properties_office_status_deal_updated" in str(row) for row in plan), plan)
+
+
+    def test_telegram_media_ingest_claim_is_unique_per_source_message_and_property(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        values = ("office-a", "property-a", "tg-100", 42, "pending", "lease-a",
+                  "2099-01-01T00:00:00Z", "now", "now")
+        self.db.execute("""INSERT INTO telegram_media_ingest
+            (office_id, property_id, source_chat_id, source_message_id, status,
+             lease_token, lease_expires_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", values)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO telegram_media_ingest
+                (office_id, property_id, source_chat_id, source_message_id, status,
+                 lease_token, lease_expires_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                ("office-a", "property-a", "tg-100", 42, "pending", "lease-b",
+                 "2099-01-01T00:00:00Z", "now", "now"))
+
+    def test_telegram_media_ingest_requires_valid_pending_or_completed_state(self):
+        self.insert_property("office-a", "property-a", "A-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO telegram_media_ingest
+                (office_id, property_id, source_chat_id, source_message_id, status,
+                 created_at, updated_at)
+                VALUES ('office-a', 'property-a', 'tg-100', 42, 'pending', 'now', 'now')""")
+
+    def test_telegram_media_ingest_rejects_cross_office_property(self):
+        self.insert_property("office-b", "property-b", "B-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""INSERT INTO telegram_media_ingest
+                (office_id, property_id, source_chat_id, source_message_id, status,
+                 lease_token, lease_expires_at, created_at, updated_at)
+                VALUES ('office-a', 'property-b', 'tg-100', 42, 'pending',
+                        'lease-a', '2099-01-01T00:00:00Z', 'now', 'now')""")
+
+    def test_guided_registration_session_accepts_creating_state(self):
+        self.db.execute(
+            """INSERT INTO property_registration_sessions
+               (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+               VALUES ('tg-100', 'office-a', 'creating-token', 'creating', '{}', 'now', 'now', '2099-01-01')"""
+        )
+
+    def test_guided_registration_session_requires_existing_office(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-100', 'missing-office', 'token-a', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+            )
+
+    def test_guided_registration_session_rejects_invalid_step(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-100', 'office-a', 'token-a', 'unknown', '{}', 'now', 'now', '2099-01-01')"""
+            )
+
+    def test_guided_registration_session_property_must_belong_to_same_office(self):
+        self.insert_property("office-b", "property-b", "B-001")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, property_id, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-100', 'office-a', 'token-a', 'property-b', 'photos', '{}', 'now', 'now', '2099-01-01')"""
+            )
+
+    def test_guided_registration_callback_token_is_unique(self):
+        self.db.execute(
+            """INSERT INTO property_registration_sessions
+               (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+               VALUES ('tg-100', 'office-a', 'same-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+        )
+        self.db.execute(
+            """INSERT INTO property_registration_sessions
+               (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+               VALUES ('tg-200', 'office-b', 'different-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO property_registration_sessions
+                   (telegram_user_id, office_id, callback_token, step, draft_json, created_at, updated_at, expires_at)
+                   VALUES ('tg-300', 'office-b', 'same-token', 'deal_type', '{}', 'now', 'now', '2099-01-01')"""
+            )
 
 
 if __name__ == "__main__":

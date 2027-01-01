@@ -21,19 +21,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Validate setup credential
+        env:
+          SETUP_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SETUP_SECRET }}
+        run: |
+          if [ -z "$SETUP_SECRET" ]; then
+            echo "Repository secret TELEGRAM_WEBHOOK_SETUP_SECRET is not configured."
+            exit 1
+          fi
       - name: Ask the MELKMAN Worker to register its configured webhook
+        env:
+          SETUP_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SETUP_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           const endpoint = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/register-webhook";
+          const setupSecret = process.env.SETUP_SECRET;
           const response = await fetch(endpoint, {
             method: "POST",
+            headers: { "x-melkman-setup-secret": setupSecret },
             signal: AbortSignal.timeout(15000)
           });
           const result = await response.json().catch(() => null);
-          if (!response.ok || result?.ok !== true || result?.configured !== true) {
+          if (!response.ok || result?.ok !== true || result?.configured !== true || result?.webhook?.url !== "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook") {
             throw new Error("The MELKMAN Worker did not confirm webhook registration. Response details were suppressed.");
           }
+          console.log("Telegram webhook verification:");
+          console.log(JSON.stringify(result.webhook, null, 2));
           console.log(result.alreadyConfigured
-            ? "MELKMAN webhook was already configured correctly."
-            : "MELKMAN webhook registration was accepted by Telegram.");
+            ? "MELKMAN webhook was already configured and has now been verified."
+            : "MELKMAN webhook registration and verification succeeded.");
           NODE
