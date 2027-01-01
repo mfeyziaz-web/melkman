@@ -7,9 +7,10 @@ import { createCustomerFromPlaintext } from "./customer-application-service.ts";
 import { listCustomers, updateCustomerStatus, type CustomerKind, type CustomerStatus } from "./customer-service.ts";
 import { canAttachPropertyMedia, listPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
+import { claimTelegramUpdate, completeTelegramUpdate, releaseTelegramUpdate } from "./telegram-update-receipt.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
 interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; CUSTOMER_CRYPTO_CONFIG?: string; DB?: D1Database; }
-interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
+interface TelegramUpdate { update_id?: number; message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -20,6 +21,8 @@ function json(data: unknown, status = 200): Response { return new Response(JSON.
 
 function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof value !== "object" || value === null) return false;
+  const updateId = (value as TelegramUpdate).update_id;
+  if (updateId !== undefined && (typeof updateId !== "number" || !Number.isSafeInteger(updateId) || updateId < 0)) return false;
   const message = (value as TelegramUpdate).message;
   if (message === undefined) return true;
   if (typeof message !== "object" || message === null) return false;
@@ -447,19 +450,40 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   let update: unknown;
   try { update = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!isTelegramUpdate(update)) return json({ error: "Invalid Telegram update" }, 400);
-  const message = update.message;
+  const telegramUpdate = update as TelegramUpdate;
+  const message = telegramUpdate.message;
   const chatId = message?.chat?.id;
   const telegramUserId = message?.from?.id;
   const text = message?.text;
   const caption = message?.caption;
   if (typeof chatId !== "number" || typeof telegramUserId !== "number") return json({ ok: true, ignored: true });
+
+  let receiptLeaseToken: string | null = null;
+  const updateId = telegramUpdate.update_id;
+  if (env.DB && Number.isSafeInteger(updateId) && updateId !== undefined && updateId >= 0) {
+    try {
+      const claim = await claimTelegramUpdate(env.DB, updateId);
+      if (claim.status === "completed") {
+        const duplicateReply = await sendTelegramMessage(
+          env.TELEGRAM_BOT_TOKEN, chatId,
+          "این درخواست قبلاً پردازش شده است؛ برای بررسی نتیجه از دستور مرتبط استفاده کنید."
+        );
+        return duplicateReply ? json({ ok: true, duplicate: true }) : json({ error: "Telegram delivery failed" }, 502);
+      }
+      if (claim.status === "busy") return json({ error: "Telegram update is already processing" }, 503);
+      receiptLeaseToken = claim.leaseToken;
+    } catch {
+      return json({ error: "Telegram update receipt unavailable" }, 503);
+    }
+  }
+
   try {
     let reply: string;
     if (typeof text === "string") {
       reply = await handleCommand(text, telegramUserId, chatId, env);
     } else if (typeof caption === "string" && Array.isArray(message?.photo) && typeof message?.message_id === "number") {
       const parsed = parseCommand(caption);
-      const parts = parsed.argument.split(/\s+/).filter(Boolean);
+      const parts = parsed.argument.split(/\\s+/).filter(Boolean);
       const [officeId = "", propertyId = ""] = parts;
       if (parsed.command !== "/addphoto" || parts.length !== 2 ||
           !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
@@ -486,11 +510,25 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         }
       }
     } else {
+      if (receiptLeaseToken && env.DB && updateId !== undefined) {
+        await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+      }
       return json({ ok: true, ignored: true });
+    }
+
+    if (receiptLeaseToken && env.DB && updateId !== undefined) {
+      const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+      if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+      receiptLeaseToken = null;
     }
     const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, reply);
     if (!sent) return json({ error: "Telegram delivery failed" }, 502);
-  } catch { return json({ error: "Telegram delivery unavailable" }, 502); }
+  } catch {
+    if (receiptLeaseToken && env.DB && updateId !== undefined) {
+      try { await releaseTelegramUpdate(env.DB, updateId, receiptLeaseToken); } catch { /* lease expiry permits recovery */ }
+    }
+    return json({ error: "Telegram delivery unavailable" }, 502);
+  }
   return json({ ok: true });
 }
 const TELEGRAM_WEBHOOK_URL = "https://melkman-api.mfeyziaz-c21.workers.dev/telegram/webhook";
