@@ -78,7 +78,7 @@ export async function createCustomer(
   const invalid = validateCustomerInput(input);
   if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteCustomerData(member)) return { ok: false, message: "برای ثبت مشتری در این دفتر دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteCustomerData(member)) return { ok: false, message: "برای ثبت مشتری در این دفتر دسترسی فعال و مجاز ندارید." };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
@@ -123,7 +123,7 @@ export async function updateCustomerStatus(
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   if (!CUSTOMER_STATUSES.includes(status)) return { ok: false, message: "وضعیت مشتری معتبر نیست." };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteCustomerData(member)) return { ok: false, message: "برای تغییر وضعیت مشتری دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteCustomerData(member)) return { ok: false, message: "برای تغییر وضعیت مشتری دسترسی فعال و مجاز ندارید." };
   const now = new Date().toISOString();
   try {
     const results = await db.batch([
