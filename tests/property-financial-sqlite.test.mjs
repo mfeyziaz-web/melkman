@@ -296,3 +296,41 @@ test("rejects unsafe financial integers without changing the property or audit l
     sqlite.close();
   }
 });
+
+
+test("does not carry stale sale fields into a rent transition when new amounts are omitted", async () => {
+  const { sqlite, db } = createFixture();
+  try {
+    const result = await updateProperty(db, "office-a", 123, "property-a", { dealType: "rent" });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(financialState(sqlite), {
+      deal_type: "rent",
+      price_total_irr: null,
+      mortgage_irr: null,
+      rent_monthly_irr: null
+    });
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("does not carry mortgage fields into a sale transition when no sale price is supplied", async () => {
+  const { sqlite, db } = createFixture();
+  try {
+    sqlite.prepare(`
+      UPDATE properties SET deal_type = 'mortgage', price_total_irr = NULL,
+        mortgage_irr = 4000000000, rent_monthly_irr = NULL
+      WHERE office_id = 'office-a' AND id = 'property-a'
+    `).run();
+    const result = await updateProperty(db, "office-a", 123, "property-a", { dealType: "sale" });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(financialState(sqlite), {
+      deal_type: "sale",
+      price_total_irr: null,
+      mortgage_irr: null,
+      rent_monthly_irr: null
+    });
+  } finally {
+    sqlite.close();
+  }
+});
