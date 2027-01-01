@@ -136,3 +136,22 @@ test("rejects customer record encryption when active key is missing", async () =
     { keyring: { activeKeyId: "missing", keys: {} }, phoneLookupKeyBase64Url: lookupKey }
   ));
 });
+
+test("versioned keyring envelopes remain bound to the office and field context", async () => {
+  const ring = { activeKeyId: "tenant-key", keys: { "tenant-key": encryptionKey } };
+  const envelope = await encryptCustomerFieldWithKeyring("tenant secret", "office-a", "name", ring);
+  await assert.rejects(() => decryptCustomerFieldWithKeyring(envelope, "office-b", "name", ring));
+  await assert.rejects(() => decryptCustomerFieldWithKeyring(envelope, "office-a", "notes", ring));
+});
+
+test("versioned customer encryption leaves absent optional fields empty", async () => {
+  const ring = { activeKeyId: "tenant-key", keys: { "tenant-key": encryptionKey } };
+  const fields = await createEncryptedCustomerFieldsWithKeyring({ name: "مریم", phone: null, notes: "" }, "office-a", {
+    keyring: ring, phoneLookupKeyBase64Url: lookupKey
+  });
+  assert.match(fields.nameCiphertext, /^v2\\.tenant-key\\./);
+  assert.equal(fields.phoneCiphertext, null);
+  assert.equal(fields.notesCiphertext, null);
+  assert.equal(fields.phoneLookupHmac, null);
+});
+
