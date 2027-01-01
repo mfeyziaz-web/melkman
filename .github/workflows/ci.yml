@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/guided-property-registration]
+    branches: [main, feature/guided-property-registration, feature/divar-adapter-foundation]
   pull_request:
     branches: [main]
 
