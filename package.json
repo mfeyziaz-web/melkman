@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:guided-registration && npm run test:guided-store && npm run test:guided-telegram && npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck",
+    "check": "npm run test:guided-registration && npm run test:guided-store && npm run test:guided-telegram && npm run test:access && npm run test:property && npm run test:property-sqlite && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck",
     "test:guided-registration": "node --experimental-strip-types --test tests/guided-property-registration.test.mjs",
     "test:guided-store": "node --experimental-strip-types --test tests/guided-registration-store.test.mjs",
     "test:guided-telegram": "node --experimental-strip-types --test tests/guided-telegram.test.mjs",
