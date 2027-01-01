@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCustomerFromPlaintext } from "../src/customer-application-service.ts";
-import { decryptCustomerField } from "../src/customer-crypto.ts";
+import { decryptCustomerFieldWithKeyring } from "../src/customer-crypto.ts";
 
 const b64 = bytes => Buffer.from(bytes).toString("base64url");
 const aes = b64(crypto.getRandomValues(new Uint8Array(32)));
@@ -29,9 +29,9 @@ test("encrypts plaintext customer fields before persistence", async () => {
   const values = insert.values;
   assert.notEqual(values[3], "مریم رضایی");
   assert.match(values[3], /^v1\./);
-  assert.equal(await decryptCustomerField(values[3], "office-1", "name", aes), "مریم رضایی");
-  assert.equal(await decryptCustomerField(values[4], "office-1", "phone", aes), "+989121234567");
-  assert.equal(await decryptCustomerField(values[7], "office-1", "notes", aes), "تماس عصر");
+  assert.equal(await decryptCustomerFieldWithKeyring(values[3], "office-1", "name", { activeKeyId: "active", keys: { active: aes } }), "مریم رضایی");
+  assert.equal(await decryptCustomerFieldWithKeyring(values[4], "office-1", "phone", { activeKeyId: "active", keys: { active: aes } }), "+989121234567");
+  assert.equal(await decryptCustomerFieldWithKeyring(values[7], "office-1", "notes", { activeKeyId: "active", keys: { active: aes } }), "تماس عصر");
   assert.match(values[5], /^[a-f0-9]{64}$/);
 });
 
