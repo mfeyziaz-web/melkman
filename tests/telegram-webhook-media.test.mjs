@@ -312,3 +312,23 @@ test("webhook treats an unreadable Telegram send response as a delivery failure"
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("webhook rejects malformed callback queries before guided dispatch", async () => {
+  const originalFetch = globalThis.fetch;
+  let telegramCalls = 0;
+  globalThis.fetch = async () => {
+    telegramCalls += 1;
+    return Response.json({ ok: true, result: true });
+  };
+  try {
+    const response = await invoke({
+      callback_query: { id: "callback-1", data: "g:token:yes", from: null }
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "Invalid Telegram update" });
+    assert.equal(telegramCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
