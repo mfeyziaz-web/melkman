@@ -51,25 +51,31 @@ function parseKeyValues(raw: string): Record<string, string> | null {
   }
   return output;
 }
+async function telegramApiSucceeded(response: Response, allowUnmodified = false): Promise<boolean> {
+  if (!response.ok) return false;
+  let payload: { ok?: boolean; description?: string };
+  try { payload = await response.json() as { ok?: boolean; description?: string }; }
+  catch { return false; }
+  return payload.ok === true || (allowUnmodified && payload.ok === false && /message is not modified/i.test(payload.description ?? ""));
+}
 async function sendTelegramMessage(token: string, chatId: number, text: string, replyMarkup?: unknown): Promise<boolean> {
-  const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
-  });
-  return response.ok;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    return await telegramApiSucceeded(response);
+  } catch { return false; }
 }
 async function editTelegramMessage(token: string, chatId: number, messageId: number, text: string, replyMarkup?: unknown): Promise<boolean> {
-  const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
-    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
-  });
-  if (response.ok) return true;
   try {
-    const body = await response.json() as { ok?: boolean; description?: string };
-    if (body.ok === false && /message is not modified/i.test(body.description ?? "")) return true;
-  } catch { /* Keep the original delivery failure. */ }
-  return false;
+    const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
+    });
+    return await telegramApiSucceeded(response, true);
+  } catch { return false; }
 }
 async function getUserId(db: D1Database, telegramUserId: number): Promise<string | null> {
   const user = await db.prepare("SELECT id FROM users WHERE telegram_user_id = ?1")
