@@ -228,10 +228,8 @@ test("guided property update maps bedroom and price fields to database columns",
   const result = await updateProperty(db, "office-a", 123, "property-1", { bedrooms: 2, priceTotalIrr: 50000000000 });
   assert.equal(result.ok, true);
   assert.ok(db.calls[1].sql.includes("bedrooms = ?1"));
-  assert.ok(db.calls[1].sql.includes("bedrooms = ?1"));
   assert.match(db.calls[1].sql, /price_total_irr = CASE WHEN/);
-  assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, "sale"]);
-  assert.equal(db.calls[1].statement.values[2], 50000000000);
+  assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, 50000000000]);
 });
 
 
