@@ -238,11 +238,37 @@ export async function updateProperty(
   };
   const values: unknown[] = [];
   const assignments: string[] = [];
-  for (const key of (Object.keys(input) as (keyof PropertyInput)[]).filter(key => input[key] !== undefined)) {
+  let dealTypeExpression = "deal_type";
+  const moneyKeys = new Set<keyof PropertyInput>(["priceTotalIrr", "mortgageIrr", "rentMonthlyIrr"]);
+  for (const key of (Object.keys(input) as (keyof PropertyInput)[]).filter(key => input[key] !== undefined && !moneyKeys.has(key))) {
     const value = input[key];
     values.push(typeof value === "string" ? (value.trim() || (key === "neighborhood" || key === "description" ? null : "")) : value);
-    assignments.push(`${columns[key]} = ?${values.length}`);
+    const placeholder = `?${values.length}`;
+    assignments.push(`${columns[key]} = ${placeholder}`);
+    if (key === "dealType") dealTypeExpression = placeholder;
   }
+  const candidate = (key: "priceTotalIrr" | "mortgageIrr" | "rentMonthlyIrr", column: string) => {
+    if (input[key] === undefined) {
+      // Preserve only fields that are valid for both the stored and target
+      // deal types; this prevents stale values crossing incompatible types.
+      const compatible = key === "priceTotalIrr"
+        ? `deal_type IN ('sale', 'pre_sale', 'participation') AND ${dealTypeExpression} IN ('sale', 'pre_sale', 'participation')`
+        : key === "mortgageIrr"
+          ? `deal_type IN ('rent', 'mortgage') AND ${dealTypeExpression} IN ('rent', 'mortgage')`
+          : `deal_type = 'rent' AND ${dealTypeExpression} = 'rent'`;
+      return `CASE WHEN ${compatible} THEN ${column} ELSE NULL END`;
+    }
+    values.push(input[key]);
+    return `?${values.length}`;
+  };
+  const price = candidate("priceTotalIrr", "price_total_irr");
+  const mortgage = candidate("mortgageIrr", "mortgage_irr");
+  const rent = candidate("rentMonthlyIrr", "rent_monthly_irr");
+  assignments.push(
+    `price_total_irr = CASE WHEN ${dealTypeExpression} IN ('sale', 'pre_sale', 'participation') THEN ${price} ELSE NULL END`,
+    `mortgage_irr = CASE WHEN ${dealTypeExpression} IN ('rent', 'mortgage') THEN ${mortgage} ELSE NULL END`,
+    `rent_monthly_irr = CASE WHEN ${dealTypeExpression} = 'rent' THEN ${rent} ELSE NULL END`
+  );
   const now = new Date().toISOString();
   values.push(now, officeId, propertyId);
   const updateStatement = db.prepare(`UPDATE properties SET ${assignments.join(", ")}, updated_at = ?${values.length - 2}
@@ -254,7 +280,7 @@ export async function updateProperty(
         (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
         SELECT ?1, ?2, ?3, 'property.updated', 'property', ?4, ?5, ?6
         WHERE EXISTS (SELECT 1 FROM properties WHERE office_id = ?2 AND id = ?4)`)
-        .bind(crypto.randomUUID(), officeId, member.user_id, propertyId, JSON.stringify(input), now)
+        .bind(crypto.randomUUID(), officeId, member.user_id, propertyId, JSON.stringify({ changed_fields: Object.keys(input).sort() }), now)
     ]);
     if (results.some(result => result.meta.changes !== 1)) return { ok: false, message: "ملک در این دفتر پیدا نشد یا ویرایش کامل نشد." };
     return { ok: true };

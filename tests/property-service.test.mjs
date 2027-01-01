@@ -145,6 +145,8 @@ test("property edit and status changes batch their audit events", async () => {
   assert.equal(edited.calls.length, 3);
   assert.ok(edited.calls[1].sql.includes("UPDATE properties"));
   assert.ok(edited.calls[2].sql.includes("property.updated"));
+  assert.deepEqual(edited.calls[2].statement.values[4], JSON.stringify({ changed_fields: ["areaSqm"] }));
+  assert.equal(edited.calls[2].statement.values[4].includes("90"), false, "audit metadata must not store raw property values");
 
   const statusDb = makeDb();
   const statusResult = await updatePropertyStatus(statusDb, "office-a", 123, "property-1", "active");
@@ -228,6 +230,47 @@ test("guided property update maps bedroom and price fields to database columns",
   const result = await updateProperty(db, "office-a", 123, "property-1", { bedrooms: 2, priceTotalIrr: 50000000000 });
   assert.equal(result.ok, true);
   assert.ok(db.calls[1].sql.includes("bedrooms = ?1"));
-  assert.ok(db.calls[1].sql.includes("price_total_irr = ?2"));
+  assert.match(db.calls[1].sql, /price_total_irr = CASE WHEN/);
   assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, 50000000000]);
+});
+
+
+test("normalizes monetary columns atomically when a property's deal type changes", async () => {
+  const makeDb = () => {
+    const db = mutationDb();
+    const original = db.prepare.bind(db);
+    db.prepare = (sql) => {
+      const statement = original(sql);
+      if (sql.includes("FROM users u JOIN office_memberships")) {
+        statement.first = async () => ({ user_id: "user-1", role: "admin", status: "active" });
+      }
+      return statement;
+    };
+    return db;
+  };
+
+  const rent = makeDb();
+  assert.equal((await updateProperty(rent, "office-a", 123, "p1", {
+    dealType: "rent", mortgageIrr: 5000000000, rentMonthlyIrr: 25000000
+  })).ok, true);
+  const rentSql = rent.calls[1].sql;
+  assert.ok(rentSql.includes("deal_type = ?1"));
+  assert.match(rentSql, /price_total_irr = CASE WHEN/);
+  assert.match(rentSql, /mortgage_irr = CASE WHEN/);
+  assert.match(rentSql, /rent_monthly_irr = CASE WHEN/);
+  assert.deepEqual(rent.calls[1].statement.values.slice(0, 3), ["rent", 5000000000, 25000000]);
+
+  const mortgage = makeDb();
+  await updateProperty(mortgage, "office-a", 123, "p1", { dealType: "mortgage" });
+  assert.ok(mortgage.calls[1].sql.includes("deal_type IN ('rent', 'mortgage')"));
+  assert.ok(mortgage.calls[1].sql.includes("?1 IN ('rent', 'mortgage')"));
+  assert.ok(mortgage.calls[1].sql.includes("deal_type = 'rent'"));
+  assert.ok(mortgage.calls[1].sql.includes("?1 = 'rent'"));
+
+  const sale = makeDb();
+  await updateProperty(sale, "office-a", 123, "p1", { dealType: "sale" });
+  assert.ok(sale.calls[1].sql.includes("deal_type IN ('sale', 'pre_sale', 'participation')"));
+  assert.ok(sale.calls[1].sql.includes("?1 IN ('sale', 'pre_sale', 'participation')"));
+  assert.ok(sale.calls[1].sql.includes("deal_type IN ('rent', 'mortgage')"));
+  assert.ok(sale.calls[1].sql.includes("?1 IN ('rent', 'mortgage')"));
 });
