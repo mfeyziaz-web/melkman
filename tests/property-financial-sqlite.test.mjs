@@ -105,10 +105,10 @@ function createFixture() {
 }
 
 function financialState(sqlite) {
-  return sqlite.prepare(`
+  return { ...sqlite.prepare(`
     SELECT deal_type, price_total_irr, mortgage_irr, rent_monthly_irr
     FROM properties WHERE id = 'property-a'
-  `).get();
+  `).get() };
 }
 
 test("executes sale to rent normalization against SQLite and preserves only rent fields", async () => {
