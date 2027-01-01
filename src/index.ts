@@ -472,7 +472,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
               `source_chat_id: ${chatId}`,
               `source_message_id: ${message.message_id}`,
               "media_kind: photo"
-            ].join("\\n");
+            ].join("\n");
             const archived = await copyTelegramPhotoToArchive(
               env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, message.photo, fetch,
               archiveCaption
@@ -486,6 +486,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
                 env.DB, officeId, propertyId, chatId, message.message_id, claim.leaseToken, archivedRef
               );
               if (!staged) {
+                archivedRef = undefined;
                 reply = "عکس به آرشیو منتقل شد، اما ذخیرهٔ مرحله‌ای شناسهٔ آرشیو ناموفق بود. برای جلوگیری از عکس تکراری، لطفاً آن را دوباره ارسال نکنید و مدیر بررسی کند.";
               }
             }
