@@ -285,7 +285,7 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
     return result.ok ? "مشخصات ملک با موفقیت ویرایش شد." : result.message;
   }
   if (command === "/newcustomer") {
-    const match = argument.match(/^(\\S+)\\s+(buyer|seller|tenant|landlord|other)(?:\\s+([\\s\\S]*))?$/i);
+    const match = argument.match(/^(\S+)\s+(buyer|seller|tenant|landlord|other)(?:\s+([\s\S]*))?$/i);
     const officeId = match?.[1] ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(officeId) || !match) {
       return "نمونه: /newcustomer شناسه‌دفتر buyer name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes";
@@ -312,11 +312,11 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
     if (!result.ok) return result.message;
     if (!result.rows.length) return "مشتری‌ای در این دفتر ثبت نشده است.";
     return ["فهرست مشتریان (بدون اطلاعات شخصی):", ...result.rows.map((row, i) =>
-      `${i + 1}. ${row.customer_kind} | ${row.status}\\nشناسه: ${row.id}`
-    )].join("\\n\\n");
+      `${i + 1}. ${row.customer_kind} | ${row.status}\nشناسه: ${row.id}`
+    )].join("\n\n");
   }
   if (command === "/customerstatus") {
-    const parts = argument.split(/\\s+/).filter(Boolean);
+    const parts = argument.split(/\s+/).filter(Boolean);
     const [officeId = "", customerId = "", status] = parts;
     if (parts.length !== 3 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(customerId)) {
       return "نمونه: /customerstatus شناسه‌دفتر شناسه‌مشتری inactive";
