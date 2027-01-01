@@ -507,6 +507,13 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         TELEGRAM_ARCHIVE_CHAT_ID: env.TELEGRAM_ARCHIVE_CHAT_ID
       });
       if (guided.handled) {
+        // Persist completion before reply delivery so a Telegram retry cannot
+        // repeat a side effect merely because the reply failed to send.
+        if (receiptLeaseToken && env.DB && updateId !== undefined) {
+          const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+          if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
+          receiptLeaseToken = null;
+        }
         if (guided.callbackId) {
           await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
             method: "POST", headers: { "content-type": "application/json" },
@@ -519,11 +526,6 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
             ? await editTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, guided.editMessageId, decorateGuidedMessage(guided.text), guided.keyboard)
             : await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, guided.chatId, decorateGuidedMessage(guided.text), guided.keyboard);
           if (!sent) return json({ error: "Telegram delivery failed" }, 502);
-        }
-        if (receiptLeaseToken && env.DB && updateId !== undefined) {
-          const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
-          if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
-          receiptLeaseToken = null;
         }
         return json({ ok: true, guided: true });
       }
@@ -616,13 +618,13 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       }
       return json({ ok: true, ignored: true });
     }
-    const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, reply);
-    if (!sent) return json({ error: "Telegram delivery failed" }, 502);
     if (receiptLeaseToken && env.DB && updateId !== undefined) {
       const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
       if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
       receiptLeaseToken = null;
     }
+    const sent = await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, reply);
+    if (!sent) return json({ error: "Telegram delivery failed" }, 502);
   } catch {
     if (receiptLeaseToken && env.DB && updateId !== undefined) {
       try { await releaseTelegramUpdate(env.DB, updateId, receiptLeaseToken); } catch { /* lease expiry permits recovery */ }
