@@ -85,11 +85,11 @@ function createFixture() {
   return { sqlite, db: new SqliteD1Adapter(sqlite) };
 }
 
-function financialState(sqlite) {
+function financialState(sqlite, officeId = "office-a") {
   return { ...sqlite.prepare(`
     SELECT deal_type, price_total_irr, mortgage_irr, rent_monthly_irr
-    FROM properties WHERE id = 'property-a'
-  `).get() };
+    FROM properties WHERE office_id = ?1 AND id = 'property-a'
+  `).get(officeId) };
 }
 
 test("executes sale to rent normalization against SQLite and preserves only rent fields", async () => {
@@ -158,21 +158,45 @@ test("executes mortgage to sale normalization and clears mortgage fields", async
   }
 });
 
-test("does not update a property outside the requested office", async () => {
+test("updates only the matching office when two offices have the same property id", async () => {
   const { sqlite, db } = createFixture();
   try {
-    const result = await updateProperty(db, "office-b", 123, "property-a", {
+    sqlite.exec(`
+      INSERT INTO offices (id, name, created_at, updated_at)
+        VALUES ('office-b', 'Office B', '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
+      INSERT INTO users (id, telegram_user_id, created_at, updated_at)
+        VALUES ('user-b', '456', '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
+      INSERT INTO office_memberships (office_id, user_id, role, status, created_at)
+        VALUES ('office-b', 'user-b', 'owner', 'active', '2026-12-30T00:00:00Z');
+      INSERT INTO properties
+        (id, office_id, property_code, deal_type, property_type, status,
+         price_total_irr, mortgage_irr, rent_monthly_irr, created_at, updated_at)
+        VALUES
+        ('property-a', 'office-b', 'B-001', 'sale', 'apartment', 'draft',
+         70000000000, NULL, NULL, '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
+    `);
+
+    const result = await updateProperty(db, "office-b", 456, "property-a", {
       dealType: "rent",
-      rentMonthlyIrr: 20000000
+      mortgageIrr: 3000000000,
+      rentMonthlyIrr: 25000000
     });
-    assert.equal(result.ok, false);
-    assert.deepEqual(financialState(sqlite), {
+
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(financialState(sqlite, "office-a"), {
       deal_type: "sale",
       price_total_irr: 90000000000,
       mortgage_irr: 3000000000,
       rent_monthly_irr: 25000000
     });
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM audit_events").get().count, 0);
+    assert.deepEqual(financialState(sqlite, "office-b"), {
+      deal_type: "rent",
+      price_total_irr: null,
+      mortgage_irr: 3000000000,
+      rent_monthly_irr: 25000000
+    });
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE office_id = 'office-a'").get().count, 0);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE office_id = 'office-b'").get().count, 1);
   } finally {
     sqlite.close();
   }
