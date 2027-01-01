@@ -228,6 +228,44 @@ test("guided property update maps bedroom and price fields to database columns",
   const result = await updateProperty(db, "office-a", 123, "property-1", { bedrooms: 2, priceTotalIrr: 50000000000 });
   assert.equal(result.ok, true);
   assert.ok(db.calls[1].sql.includes("bedrooms = ?1"));
-  assert.ok(db.calls[1].sql.includes("price_total_irr = ?2"));
-  assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, 50000000000]);
+  assert.match(db.calls[1].sql, /bedrooms = \\?1/);
+  assert.match(db.calls[1].sql, /price_total_irr = CASE WHEN/);
+  assert.deepEqual(db.calls[1].statement.values.slice(0, 2), [2, "sale"]);
+  assert.equal(db.calls[1].statement.values[2], 50000000000);
+});
+
+
+test("normalizes monetary columns atomically when a property's deal type changes", async () => {
+  const makeDb = () => {
+    const db = mutationDb();
+    const original = db.prepare.bind(db);
+    db.prepare = (sql) => {
+      const statement = original(sql);
+      if (sql.includes("FROM users u JOIN office_memberships")) {
+        statement.first = async () => ({ user_id: "user-1", role: "admin", status: "active" });
+      }
+      return statement;
+    };
+    return db;
+  };
+
+  const rent = makeDb();
+  assert.equal((await updateProperty(rent, "office-a", 123, "p1", {
+    dealType: "rent", mortgageIrr: 5000000000, rentMonthlyIrr: 25000000
+  })).ok, true);
+  const rentSql = rent.calls[1].sql;
+  assert.match(rentSql, /price_total_irr = CASE WHEN/);
+  assert.match(rentSql, /mortgage_irr = CASE WHEN/);
+  assert.match(rentSql, /rent_monthly_irr = CASE WHEN/);
+  assert.deepEqual(rent.calls[1].statement.values.slice(0, 4), ["rent", 5000000000, 25000000, new Date().toISOString()].slice(0,3));
+
+  const mortgage = makeDb();
+  await updateProperty(mortgage, "office-a", 123, "p1", { dealType: "mortgage" });
+  assert.match(mortgage.calls[1].sql, /mortgage_irr = CASE WHEN \\?1 IN \\('rent', 'mortgage'\\) THEN mortgage_irr ELSE NULL END/);
+  assert.match(mortgage.calls[1].sql, /rent_monthly_irr = CASE WHEN \\?1 = 'rent' THEN rent_monthly_irr ELSE NULL END/);
+
+  const sale = makeDb();
+  await updateProperty(sale, "office-a", 123, "p1", { dealType: "sale" });
+  assert.match(sale.calls[1].sql, /price_total_irr = CASE WHEN \\?1 IN \\('sale', 'pre_sale', 'participation'\\) THEN price_total_irr ELSE NULL END/);
+  assert.match(sale.calls[1].sql, /mortgage_irr = CASE WHEN \\?1 IN \\('rent', 'mortgage'\\) THEN mortgage_irr ELSE NULL END/);
 });
