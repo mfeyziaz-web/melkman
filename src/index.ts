@@ -170,7 +170,7 @@ function commandHelp(): string {
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
     "/addrequirement دفتر مشتری deal=sale;types=apartment,house;areas=سعادت‌آباد|شهرک غرب;area_min=70;area_max=120;budget_min=50000000000;budget_max=90000000000;bedrooms=2;move_in=2027-02-01 — ثبت نیاز مشتری",
     "/matchproperties دفتر شناسه‌نیازمندی — تطبیق ملک‌های فعال با نیاز مشتری",
-    "/newcustomer دفتر نوع name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes — ثبت رمزگذاری‌شده مشتری (رضایت الزامی)",
+    "/newcustomer دفتر نوع name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes — ثبت رمزگذاری‌شده؛ کارمند باید دریافت رضایت مشتری را تأیید کند",
     "/customers دفتر — فهرست شناسه و وضعیت مشتریان، بدون نمایش اطلاعات شخصی",
     "/customerstatus دفتر مشتری وضعیت — تغییر وضعیت (active/inactive/blocked)",
     "/requirements دفتر مشتری — نمایش نیازمندی‌های مشتری",
@@ -294,7 +294,7 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
     if (!values || !values.name?.trim()) return "نام مشتری الزامی است؛ فیلدها را با ; جدا کنید.";
     const allowed = new Set(["name", "phone", "notes", "consent"]);
     if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از فیلدهای مشتری ناشناخته است.";
-    if (values.consent !== "yes") return "ثبت مشتری فقط پس از دریافت رضایت صریح مجاز است؛ consent=yes را وارد کنید.";
+    if (values.consent !== "yes") return "پیش از ثبت، رضایت مشتری را خارج از ربات دریافت کنید؛ consent=yes فقط تأیید کارمند از دریافت آن است.";
     if (!env.CUSTOMER_CRYPTO_CONFIG) return "ثبت مشتری موقتاً غیرفعال است؛ تنظیم امن کلید رمزنگاری هنوز انجام نشده است.";
     const result = await createCustomerFromPlaintext(db, officeId, telegramUserId, {
       customerKind: match[2]!.toLowerCase() as CustomerKind,
@@ -303,7 +303,7 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
       notes: values.notes?.trim() || null,
       consentRecordedAt: new Date().toISOString()
     }, env.CUSTOMER_CRYPTO_CONFIG);
-    return result.ok ? "مشتری با موفقیت و به‌صورت رمزگذاری‌شده ثبت شد. شناسه: " + result.id : result.message;
+    return result.ok ? "مشتری با موفقیت و به‌صورت رمزگذاری‌شده ثبت شد (رضایت دریافت‌شده توسط کارمند تأیید شد). شناسه: " + result.id : result.message;
   }
   if (command === "/customers") {
     const officeId = argument.trim();
