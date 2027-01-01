@@ -257,7 +257,7 @@ test("normalizes monetary columns atomically when a property's deal type changes
   assert.match(rentSql, /price_total_irr = CASE WHEN/);
   assert.match(rentSql, /mortgage_irr = CASE WHEN/);
   assert.match(rentSql, /rent_monthly_irr = CASE WHEN/);
-  assert.deepEqual(rent.calls[1].statement.values.slice(0, 4), ["rent", 5000000000, 25000000, new Date().toISOString()].slice(0,3));
+  assert.deepEqual(rent.calls[1].statement.values.slice(0, 3), ["rent", 5000000000, 25000000]);
 
   const mortgage = makeDb();
   await updateProperty(mortgage, "office-a", 123, "p1", { dealType: "mortgage" });
