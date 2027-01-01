@@ -25,7 +25,8 @@ function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershi
         async run() { return { meta: { changes: 1 } }; }
       };
       return statement;
-    }
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); }
   };
 }
 
@@ -44,7 +45,7 @@ function photoUpdate(caption = `/addphoto ${officeId} ${propertyId}`) {
   };
 }
 
-async function invoke(update, DB) {
+async function invoke(update, DB, extraEnv = {}) {
   const request = new Request("https://melkman.example/telegram/webhook", {
     method: "POST",
     headers: {
@@ -57,7 +58,8 @@ async function invoke(update, DB) {
     TELEGRAM_BOT_TOKEN: "test-token",
     TELEGRAM_WEBHOOK_SECRET: secret,
     TELEGRAM_ARCHIVE_CHAT_ID: "-1001234567890",
-    DB
+    DB,
+    ...extraEnv
   });
 }
 
@@ -184,4 +186,56 @@ test("archive upload failure does not create a property media database reference
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("customer registration encrypts personal fields before the D1 insert", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 801 } });
+  const aes = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  const hmac = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  const cryptoConfig = JSON.stringify({ activeKeyId: "active", keys: { active: aes }, phoneLookupKeyBase64Url: hmac });
+  try {
+    const db = mockDb();
+    const response = await invoke({ message: {
+      text: `/newcustomer ${officeId} buyer name=مریم رضایی;phone=09121234567;notes=تماس عصر;consent=yes`,
+      from: { id: 12345 }, chat: { id: 12345 }
+    } }, db, { CUSTOMER_CRYPTO_CONFIG: cryptoConfig });
+    assert.equal(response.status, 200);
+    const insert = db.calls.find(call => call.sql.includes("INSERT INTO customers"));
+    assert.ok(insert);
+    assert.match(insert.values[3], /^v2\\.active\\./);
+    assert.notEqual(insert.values[3], "مریم رضایی");
+    assert.notEqual(insert.values[4], "09121234567");
+    assert.notEqual(insert.values[7], "تماس عصر");
+    assert.ok(db.calls.some(call => call.sql.includes("INSERT INTO audit_events")));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("customer registration fails closed when the Worker encryption secret is missing", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 802 } });
+  try {
+    const db = mockDb();
+    const response = await invoke({ message: {
+      text: `/newcustomer ${officeId} buyer name=مریم رضایی;consent=yes`,
+      from: { id: 12345 }, chat: { id: 12345 }
+    } }, db);
+    assert.equal(response.status, 200);
+    assert.equal(db.calls.some(call => call.sql.includes("INSERT INTO customers")), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("customer registration requires explicit consent", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 803 } });
+  try {
+    const db = mockDb();
+    const response = await invoke({ message: {
+      text: `/newcustomer ${officeId} buyer name=مریم رضایی`,
+      from: { id: 12345 }, chat: { id: 12345 }
+    } }, db, { CUSTOMER_CRYPTO_CONFIG: "invalid" });
+    assert.equal(response.status, 200);
+    assert.equal(db.calls.some(call => call.sql.includes("INSERT INTO customers")), false);
+  } finally { globalThis.fetch = originalFetch; }
 });
