@@ -36,6 +36,39 @@ function encodeBase64Url(value: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+/**
+ * Validates the canonical AES-GCM envelope shape without decrypting it.
+ * Supports legacy v1 and key-identified v2 envelopes.
+ */
+export function isValidCustomerCiphertextEnvelope(value: unknown): value is string {
+  if (typeof value !== "string" || value.length < 1 || value.length > 12000) return false;
+  const parts = value.split(".");
+  let noncePart: string;
+  let ciphertextPart: string;
+  if (parts.length === 3 && parts[0] === "v1") {
+    [, noncePart, ciphertextPart] = parts;
+  } else if (parts.length === 4 && parts[0] === "v2" &&
+      /^[A-Za-z0-9_-]{1,32}$/.test(parts[1] ?? "")) {
+    [, , noncePart, ciphertextPart] = parts;
+  } else {
+    return false;
+  }
+  if (!noncePart || !ciphertextPart ||
+      !/^[A-Za-z0-9_-]+$/.test(noncePart) ||
+      !/^[A-Za-z0-9_-]+$/.test(ciphertextPart) ||
+      noncePart.length % 4 === 1 || ciphertextPart.length % 4 === 1) return false;
+  try {
+    const nonce = decodeBase64Url(noncePart);
+    const ciphertext = decodeBase64Url(ciphertextPart);
+    return nonce.byteLength === 12 &&
+      ciphertext.byteLength >= 16 &&
+      encodeBase64Url(nonce) === noncePart &&
+      encodeBase64Url(ciphertext) === ciphertextPart;
+  } catch {
+    return false;
+  }
+}
+
 async function importAesKey(encoded: string): Promise<CryptoKey> {
   const raw = decodeBase64Url(encoded);
   if (raw.byteLength !== AES_KEY_BYTES) throw new Error("AES-256 key must be 32 bytes");
