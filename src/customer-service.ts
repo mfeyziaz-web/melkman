@@ -1,4 +1,5 @@
 import type { OfficeRole } from "./access-policy.js";
+import { isValidCustomerCiphertextEnvelope } from "./customer-crypto.js";
 
 export type CustomerKind = "buyer" | "seller" | "tenant" | "landlord" | "other";
 export type CustomerStatus = "active" | "inactive" | "blocked";
@@ -46,16 +47,16 @@ function canWriteCustomerData(member: MembershipRow | null): boolean {
  */
 export function validateCustomerInput(input: CustomerInput): string | null {
   if (!CUSTOMER_KINDS.includes(input.customerKind)) return "نوع مشتری معتبر نیست.";
-  if (typeof input.nameCiphertext !== "string" || input.nameCiphertext.trim().length < 16 ||
+  if (!isValidCustomerCiphertextEnvelope(input.nameCiphertext) ||
       input.nameCiphertext.length > 4096) return "نام مشتری باید به‌شکل دادهٔ رمزگذاری‌شده معتبر ارسال شود.";
   if (input.phoneCiphertext !== undefined && input.phoneCiphertext !== null &&
-      (typeof input.phoneCiphertext !== "string" || input.phoneCiphertext.length < 16 || input.phoneCiphertext.length > 4096)) {
+      (!isValidCustomerCiphertextEnvelope(input.phoneCiphertext) || input.phoneCiphertext.length > 4096)) {
     return "شماره تماس باید به‌شکل دادهٔ رمزگذاری‌شده معتبر ارسال شود.";
   }
   if (input.phoneLookupHmac !== undefined && input.phoneLookupHmac !== null &&
       !/^[a-f0-9]{64}$/i.test(input.phoneLookupHmac)) return "شناسهٔ جست‌وجوی تماس معتبر نیست.";
   if (input.notesCiphertext !== undefined && input.notesCiphertext !== null &&
-      (typeof input.notesCiphertext !== "string" || input.notesCiphertext.length > 12000)) {
+      !isValidCustomerCiphertextEnvelope(input.notesCiphertext)) {
     return "یادداشت رمزگذاری‌شده معتبر نیست.";
   }
   if (input.consentRecordedAt !== undefined && input.consentRecordedAt !== null &&
