@@ -196,3 +196,27 @@ test("does not update a property outside the requested office", async () => {
     sqlite.close();
   }
 });
+
+test("rolls back the property update if the audit insert fails", async () => {
+  const { sqlite, db } = createFixture();
+  try {
+    sqlite.exec(`
+      CREATE TRIGGER reject_property_audit
+      BEFORE INSERT ON audit_events
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated audit storage failure');
+      END;
+    `);
+    const before = financialState(sqlite);
+    const result = await updateProperty(db, "office-a", 123, "property-a", {
+      dealType: "rent",
+      mortgageIrr: 5000000000,
+      rentMonthlyIrr: 35000000
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(financialState(sqlite), before);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM audit_events").get().count, 0);
+  } finally {
+    sqlite.close();
+  }
+});
