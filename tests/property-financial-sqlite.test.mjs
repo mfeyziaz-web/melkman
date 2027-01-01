@@ -280,3 +280,35 @@ test("preserves the current sale price when editing a non-financial field", asyn
     sqlite.close();
   }
 });
+
+
+test("accepts an explicit null to clear the current deal's price", async () => {
+  const { sqlite, db } = createFixture();
+  try {
+    const result = await updateProperty(db, "office-a", 123, "property-a", { priceTotalIrr: null });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(financialState(sqlite), {
+      deal_type: "sale",
+      price_total_irr: null,
+      mortgage_irr: null,
+      rent_monthly_irr: null
+    });
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("rejects unsafe financial integers without changing the property or audit log", async () => {
+  const { sqlite, db } = createFixture();
+  try {
+    const before = financialState(sqlite);
+    const result = await updateProperty(db, "office-a", 123, "property-a", {
+      priceTotalIrr: Number.MAX_SAFE_INTEGER + 1
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(financialState(sqlite), before);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM audit_events").get().count, 0);
+  } finally {
+    sqlite.close();
+  }
+});
