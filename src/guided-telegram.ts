@@ -43,6 +43,33 @@ function nextKeyboard(session:StoredGuidedSession):Keyboard|undefined {
   return keyboard([[{text:"↩️ بازگشت",callback_data:"g:"+session.callbackToken+":back"},{text:"🚫 لغو ثبت",callback_data:"g:"+session.callbackToken+":cancel"}]]);
 }
 function propertyCode(session:StoredGuidedSession):string{return "MLK-"+session.callbackToken.toUpperCase();}
+function mergeEditedField(session:StoredGuidedSession,snapshot:string,editedStep:StoredGuidedSession["step"]):void {
+ let original:StoredGuidedSession["draft"]|null=null;
+ try{original=JSON.parse(snapshot) as StoredGuidedSession["draft"];}catch{}
+ if(!original)return;
+ if(editedStep==="deal_type"){
+  const dealType=session.draft.dealType;
+  session.draft={...original,dealType};
+  delete session.draft.priceIrr;delete session.draft.mortgageIrr;delete session.draft.rentMonthlyIrr;
+  delete session.draft.__editSnapshot;
+  session.step="review";
+  return;
+ }
+ if(editedStep==="property_type"){
+  session.draft={...original,propertyType:session.draft.propertyType};
+  delete session.draft.__editSnapshot;
+  session.step="review";
+  return;
+ }
+ const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":editedStep==="description"?"description":null;
+ if(!field)return;
+ const value=session.draft[field];
+ const merged={...original,[field]:value};
+ if(value===undefined)delete merged[field];
+ if(session.step==="review")delete merged.__editSnapshot;
+ else merged.__editSnapshot=JSON.stringify(merged);
+ session.draft=merged;
+}
 function propertyInput(session:StoredGuidedSession){
  const d=session.draft;
  return {propertyCode:propertyCode(session),dealType:d.dealType!,propertyType:d.propertyType!,areaSqm:d.areaSqm??null,bedrooms:d.bedrooms??null,
@@ -134,18 +161,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
    const editedStep=session.step;
    const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:advanced.message};
    Object.assign(session,advanced.session);
-   if(editSnapshot){
-    let original:StoredGuidedSession["draft"]|null=null;
-    try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
-    if(original){
-     const field=editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
-     const value=session.draft[field];
-     session.draft={...original,[field]:value};
-     if(value===undefined)delete session.draft[field];
-     delete session.draft.__editSnapshot;
-     session.step="review";
-    }
-   }
+   if(editSnapshot)mergeEditedField(session,editSnapshot,editedStep);
    const saved=await saveGuidedSession(env.DB,cb.from.id,session);
    if(!saved)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
    return {handled:true,chatId,callbackId:cb.id,editMessageId,text:promptFor(session),keyboard:nextKeyboard(session)};
@@ -253,27 +269,7 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
  const editSnapshot=session.draft.__editSnapshot;
  const editedStep=session.step;
  Object.assign(session,advanced.session);
- if(editSnapshot){
-  let original:StoredGuidedSession["draft"]|null=null;
-  try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
-  if(original){
-   if(editedStep==="deal_type"){
-      const dealType=session.draft.dealType;
-      session.draft={...original,dealType};
-      delete session.draft.priceIrr;delete session.draft.mortgageIrr;delete session.draft.rentMonthlyIrr;
-     }else if(editedStep==="property_type"){
-      session.draft={...original,propertyType:session.draft.propertyType};
-     }
-   else {
-    const field=editedStep==="neighborhood"?"neighborhood":editedStep==="area_sqm"?"areaSqm":editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
-    const value=session.draft[field];
-    session.draft={...original,[field]:value};
-    if(value===undefined)delete session.draft[field];
-   }
-   delete session.draft.__editSnapshot;
-   session.step="review";
-  }
- }
+ if(editSnapshot)mergeEditedField(session,editSnapshot,editedStep);
  const saved=await saveGuidedSession(env.DB,userId,session);
  if(!saved)return {handled:true,chatId,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
  if(session.step==="review")return {handled:true,chatId,text:promptFor(session),keyboard:nextKeyboard(session)};
