@@ -37,7 +37,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function matchesType(value: unknown, type: DivarSchemaField["type"] | DivarSchemaField["items"] extends infer _T ? string | undefined : never): boolean {
+function matchesType(value: unknown, type: string | undefined): boolean {
   switch (type) {
     case "string": return typeof value === "string";
     case "integer": return typeof value === "number" && Number.isInteger(value);
