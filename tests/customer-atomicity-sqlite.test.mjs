@@ -60,10 +60,7 @@ function createFixture() {
   for (const migration of [
     "0001_init.sql",
     "0002_single_owner_per_office.sql",
-    "0003_property_query_indexes.sql",
-    "0004_guided_property_registration.sql",
-    "0005_idempotent_telegram_media.sql",
-    "0006_telegram_media_ingest_claims.sql"
+    "0003_property_query_indexes.sql"
   ]) {
     sqlite.exec(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
   }
