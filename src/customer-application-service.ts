@@ -1,4 +1,4 @@
-import { createEncryptedCustomerFields } from "./customer-crypto.ts";
+import { createEncryptedCustomerFieldsWithKeyring } from "./customer-crypto.ts";
 import { parseCustomerCryptoConfig } from "./customer-key-config.ts";
 import { createCustomer, type CustomerKind } from "./customer-service.ts";
 
@@ -26,14 +26,11 @@ export async function createCustomerFromPlaintext(
   let encrypted;
   try {
     config = parseCustomerCryptoConfig(rawCryptoConfig);
-    encrypted = await createEncryptedCustomerFields({
+    encrypted = await createEncryptedCustomerFieldsWithKeyring({
       name: input.name,
       phone: input.phone,
       notes: input.notes
-    }, officeId, {
-      encryptionKeyBase64Url: config.keyring.keys[config.keyring.activeKeyId]!,
-      phoneLookupKeyBase64Url: config.phoneLookupKeyBase64Url
-    });
+    }, officeId, config.keyring, config.phoneLookupKeyBase64Url);
   } catch {
     return { ok: false, message: "تنظیمات رمزنگاری یا اطلاعات مشتری معتبر نیست؛ ثبت انجام نشد." };
   }
