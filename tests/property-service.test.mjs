@@ -252,6 +252,7 @@ test("normalizes monetary columns atomically when a property's deal type changes
     dealType: "rent", mortgageIrr: 5000000000, rentMonthlyIrr: 25000000
   })).ok, true);
   const rentSql = rent.calls[1].sql;
+  assert.ok(rentSql.includes("deal_type = ?1"));
   assert.match(rentSql, /price_total_irr = CASE WHEN/);
   assert.match(rentSql, /mortgage_irr = CASE WHEN/);
   assert.match(rentSql, /rent_monthly_irr = CASE WHEN/);
