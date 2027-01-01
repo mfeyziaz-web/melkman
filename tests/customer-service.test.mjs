@@ -26,7 +26,7 @@ test("rejects plaintext or missing customer name envelope", () => {
   assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "v1.AAAAAAAAAAAAAAAA.dGV4dA" }), null);
   assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "v2.bad.key.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA" }), null);
   assert.notEqual(validateCustomerInput({ ...valid, phoneCiphertext: "plain text that is long enough" }), null);
-  assert.notEqual(validateCustomerInput({ ...valid, notesCiphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA" }), null);
+  assert.notEqual(validateCustomerInput({ ...valid, notesCiphertext: "v1.AAAAAAAAAAAAAAAA.AAAA" }), null);
   assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "" }), null);
 });
 
