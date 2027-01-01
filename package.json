@@ -13,6 +13,7 @@
     "test:guided-telegram": "node --experimental-strip-types --test tests/guided-telegram.test.mjs",
     "test:access": "node --experimental-strip-types --test tests/access-policy.test.mjs",
     "test:property": "node --experimental-strip-types --test tests/property-service.test.mjs",
+    "test:property-sqlite": "node --experimental-strip-types --experimental-sqlite --test tests/property-financial-sqlite.test.mjs",
     "test:customer": "node --experimental-strip-types --test tests/customer-service.test.mjs",
     "test:customer-crypto": "node --experimental-strip-types --test tests/customer-crypto.test.mjs",
     "test:customer-rotation": "node --experimental-strip-types --test tests/customer-key-rotation.test.mjs",
