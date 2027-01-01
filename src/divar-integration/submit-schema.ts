@@ -33,6 +33,39 @@ export interface DivarSchemaIssue {
 
 const own = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 
+const rootKeys = new Set(["$schema", "title", "description", "type", "properties", "required", "additionalProperties"]);
+const fieldKeys = new Set(["title", "description", "type", "enum", "enumNames", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "items"]);
+const itemKeys = new Set(["type", "enum", "enumNames"]);
+
+function hasOnlyKeys(value: Record<string, unknown>, allowed: Set<string>): boolean {
+  return Object.keys(value).every((key) => allowed.has(key));
+}
+
+function schemaShapeIsSupported(schema: Record<string, unknown>): boolean {
+  if (!hasOnlyKeys(schema, rootKeys)) return false;
+  if (schema.type !== undefined && schema.type !== "object") return false;
+  if (schema.required !== undefined && (!Array.isArray(schema.required) || schema.required.some((key) => typeof key !== "string"))) return false;
+  if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") return false;
+
+  for (const rawField of Object.values(schema.properties as Record<string, unknown>)) {
+    if (!isRecord(rawField) || !hasOnlyKeys(rawField, fieldKeys)) return false;
+    if (typeof rawField.type !== "string" || !["string", "integer", "number", "float", "boolean", "array"].includes(rawField.type)) return false;
+    if (rawField.enum !== undefined && !Array.isArray(rawField.enum)) return false;
+    if (rawField.enumNames !== undefined && !Array.isArray(rawField.enumNames)) return false;
+    if (rawField.type === "array") {
+      if (rawField.items !== undefined) {
+        if (!isRecord(rawField.items) || !hasOnlyKeys(rawField.items, itemKeys)) return false;
+        if (rawField.items.type !== undefined && !["string", "integer", "number", "float", "boolean"].includes(String(rawField.items.type))) return false;
+        if (rawField.items.enum !== undefined && !Array.isArray(rawField.items.enum)) return false;
+        if (rawField.items.enumNames !== undefined && !Array.isArray(rawField.items.enumNames)) return false;
+      }
+    } else if (rawField.items !== undefined || rawField.minItems !== undefined || rawField.maxItems !== undefined) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -54,7 +87,7 @@ function matchesType(value: unknown, type: string | undefined): boolean {
  * Unknown schema constructs fail closed instead of silently accepting unvalidated data.
  */
 export function validateDivarSubmitSchema(schema: unknown, values: unknown): DivarSchemaIssue[] {
-  if (!isRecord(schema) || !isRecord(schema.properties) || !isRecord(values)) {
+  if (!isRecord(schema) || !isRecord(schema.properties) || !isRecord(values) || !schemaShapeIsSupported(schema)) {
     return [{ path: "$", code: "unsupported_schema", message: "ساختار schema یا داده‌های ارسالی معتبر نیست." }];
   }
 
