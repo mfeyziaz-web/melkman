@@ -268,7 +268,7 @@ test("an expired lease cannot finalize even if it has not yet been reclaimed", a
 
 test("reclaimed lease reuses a staged archive reference instead of copying the photo again", async () => {
   const db = ingestDb();
-  const first = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 464, 1);
+  const first = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 464);
   assert.equal(first.status, "claimed");
   if (first.status !== "claimed") return;
   const archived = { telegramFileId: "already-archived-file", archiveMessageId: "archive-904" };
