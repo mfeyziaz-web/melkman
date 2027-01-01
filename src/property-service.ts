@@ -271,7 +271,7 @@ export async function updateProperty(
         (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
         SELECT ?1, ?2, ?3, 'property.updated', 'property', ?4, ?5, ?6
         WHERE EXISTS (SELECT 1 FROM properties WHERE office_id = ?2 AND id = ?4)`)
-        .bind(crypto.randomUUID(), officeId, member.user_id, propertyId, JSON.stringify(input), now)
+        .bind(crypto.randomUUID(), officeId, member.user_id, propertyId, JSON.stringify({ changed_fields: Object.keys(input).sort() }), now)
     ]);
     if (results.some(result => result.meta.changes !== 1)) return { ok: false, message: "ملک در این دفتر پیدا نشد یا ویرایش کامل نشد." };
     return { ok: true };
