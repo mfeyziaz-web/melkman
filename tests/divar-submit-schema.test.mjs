@@ -62,3 +62,16 @@ test("keeps rent deposit and monthly rent as distinct values in supplied fields"
     []
   );
 });
+
+test("fails closed when the schema contains unsupported JSON Schema keywords", () => {
+  const unsupported = {
+    type: "object",
+    properties: { size: { type: "integer", pattern: "^[0-9]+$" } }
+  };
+  assert.equal(validateDivarSubmitSchema(unsupported, { size: 12 }).at(0)?.code, "unsupported_schema");
+});
+
+test("rejects malformed required lists and non-object root schemas", () => {
+  assert.equal(validateDivarSubmitSchema({ type: "array", properties: {} }, {}).at(0)?.code, "unsupported_schema");
+  assert.equal(validateDivarSubmitSchema({ properties: {}, required: "size" }, {}).at(0)?.code, "unsupported_schema");
+});
