@@ -279,7 +279,7 @@ test("reclaimed lease reuses a staged archive reference instead of copying the p
   if (retry.status !== "claimed") return;
   assert.deepEqual(retry.archived, archived);
   const result = await completeTelegramMediaIngest(db, "office-a", "p1", 12345, 123, 464, retry.leaseToken, {
-    telegramFileId: retry.archived!.telegramFileId, mediaKind: "photo", archiveMessageId: retry.archived!.archiveMessageId
+    telegramFileId: retry.archived.telegramFileId, mediaKind: "photo", archiveMessageId: retry.archived.archiveMessageId
   });
   assert.equal(result.ok, true);
   assert.equal(db.row.status, "completed");
