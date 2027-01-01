@@ -25,7 +25,7 @@ test("rejects unsupported customer kind and malformed lookup digest", () => {
   assert.notEqual(validateCustomerInput({ ...valid, phoneLookupHmac: "not-a-digest" }), null);
 });
 
-function mockDb(member, rows = [], changes = 1) {
+function mockDb(member, rows = [], changes = 1, batchError = false) {
   const calls = [];
   return {
     calls,
@@ -37,6 +37,10 @@ function mockDb(member, rows = [], changes = 1) {
         async run() { return { meta: { changes } }; }
       };
       return statement;
+    },
+    async batch(statements) {
+      if (batchError) throw new Error("simulated audit failure");
+      return statements.map(() => ({ meta: { changes } }));
     }
   };
 }
@@ -77,4 +81,21 @@ test("updates customer status only for writable members and same-office records"
   const denied = await updateCustomerStatus(deniedDb, "office-a", 456, "customer-1", "blocked");
   assert.equal(denied.ok, false);
   assert.equal(deniedDb.calls.length, 1);
+});
+
+
+test("rolls back customer creation when the atomic batch fails", async () => {
+  const db = mockDb({ user_id: "user-1", role: "owner", status: "active" }, [], 1, true);
+  const result = await createCustomer(db, "office-a", 123, valid);
+  assert.equal(result.ok, false);
+  assert.equal(db.calls.filter(call => call.sql.includes("INSERT INTO customers")).length, 1);
+  assert.equal(db.calls.filter(call => call.sql.includes("INSERT INTO audit_events")).length, 1);
+});
+
+test("rolls back status update when the atomic batch fails", async () => {
+  const db = mockDb({ user_id: "user-1", role: "owner", status: "active" }, [], 1, true);
+  const result = await updateCustomerStatus(db, "office-a", 123, "customer-1", "inactive");
+  assert.equal(result.ok, false);
+  assert.equal(db.calls.filter(call => call.sql.includes("UPDATE customers")).length, 1);
+  assert.equal(db.calls.filter(call => call.sql.includes("INSERT INTO audit_events")).length, 1);
 });
