@@ -204,7 +204,7 @@ test("customer registration encrypts personal fields before the D1 insert", asyn
     assert.equal(response.status, 200);
     const insert = db.calls.find(call => call.sql.includes("INSERT INTO customers"));
     assert.ok(insert);
-    assert.match(insert.values[3], /^v2\\.active\\./);
+    assert.match(insert.values[3], /^v2\.active\./);
     assert.notEqual(insert.values[3], "مریم رضایی");
     assert.notEqual(insert.values[4], "09121234567");
     assert.notEqual(insert.values[7], "تماس عصر");
