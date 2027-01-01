@@ -19,19 +19,36 @@ function json(data: unknown, status = 200): Response { return new Response(JSON.
 
 function isTelegramUpdate(value: unknown): value is TelegramUpdate {
   if (typeof value !== "object" || value === null) return false;
-  const message = (value as TelegramUpdate).message;
-  if (message === undefined) return true;
-  if (typeof message !== "object" || message === null) return false;
-  const candidate = message as TelegramUpdate["message"];
-  if (candidate?.text !== undefined && typeof candidate.text !== "string") return false;
-  if (candidate?.caption !== undefined && typeof candidate.caption !== "string") return false;
-  if (candidate?.message_id !== undefined && (typeof candidate.message_id !== "number" || !Number.isSafeInteger(candidate.message_id))) return false;
-  if (candidate?.photo !== undefined && (!Array.isArray(candidate.photo) || candidate.photo.some(photo =>
-    typeof photo !== "object" || photo === null || typeof photo.file_id !== "string" ||
-    typeof photo.width !== "number" || typeof photo.height !== "number"
-  ))) return false;
-  for (const identity of [candidate?.from?.id, candidate?.chat?.id]) {
-    if (identity !== undefined && (typeof identity !== "number" || !Number.isSafeInteger(identity))) return false;
+  const update = value as TelegramUpdate;
+  const message = update.message;
+  if (message !== undefined) {
+    if (typeof message !== "object" || message === null) return false;
+    const candidate = message as TelegramUpdate["message"];
+    if (candidate?.text !== undefined && typeof candidate.text !== "string") return false;
+    if (candidate?.caption !== undefined && typeof candidate.caption !== "string") return false;
+    if (candidate?.message_id !== undefined && (typeof candidate.message_id !== "number" || !Number.isSafeInteger(candidate.message_id))) return false;
+    if (candidate?.photo !== undefined && (!Array.isArray(candidate.photo) || candidate.photo.some(photo =>
+      typeof photo !== "object" || photo === null || typeof photo.file_id !== "string" ||
+      typeof photo.width !== "number" || typeof photo.height !== "number"
+    ))) return false;
+    for (const identity of [candidate?.from?.id, candidate?.chat?.id]) {
+      if (identity !== undefined && (typeof identity !== "number" || !Number.isSafeInteger(identity))) return false;
+    }
+  }
+  const callback = update.callback_query;
+  if (callback !== undefined) {
+    if (typeof callback !== "object" || callback === null ||
+        typeof callback.id !== "string" || !callback.id ||
+        typeof callback.from !== "object" || callback.from === null ||
+        typeof callback.from.id !== "number" || !Number.isSafeInteger(callback.from.id) ||
+        (callback.data !== undefined && typeof callback.data !== "string")) return false;
+    if (callback.message !== undefined) {
+      const message = callback.message;
+      if (typeof message !== "object" || message === null ||
+          typeof message.message_id !== "number" || !Number.isSafeInteger(message.message_id) ||
+          typeof message.chat !== "object" || message.chat === null ||
+          typeof message.chat.id !== "number" || !Number.isSafeInteger(message.chat.id)) return false;
+    }
   }
   return true;
 }
