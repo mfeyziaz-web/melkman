@@ -238,11 +238,28 @@ export async function updateProperty(
   };
   const values: unknown[] = [];
   const assignments: string[] = [];
-  for (const key of (Object.keys(input) as (keyof PropertyInput)[]).filter(key => input[key] !== undefined)) {
+  const moneyKeys = new Set<keyof PropertyInput>(["priceTotalIrr", "mortgageIrr", "rentMonthlyIrr"]);
+  for (const key of (Object.keys(input) as (keyof PropertyInput)[]).filter(key => input[key] !== undefined && !moneyKeys.has(key))) {
     const value = input[key];
     values.push(typeof value === "string" ? (value.trim() || (key === "neighborhood" || key === "description" ? null : "")) : value);
     assignments.push(`${columns[key]} = ?${values.length}`);
   }
+  const dealTypeExpression = input.dealType !== undefined
+    ? (values.push(input.dealType), `?${values.length}`)
+    : "deal_type";
+  const candidate = (key: "priceTotalIrr" | "mortgageIrr" | "rentMonthlyIrr", column: string) => {
+    if (input[key] === undefined) return column;
+    values.push(input[key]);
+    return `?${values.length}`;
+  };
+  const price = candidate("priceTotalIrr", "price_total_irr");
+  const mortgage = candidate("mortgageIrr", "mortgage_irr");
+  const rent = candidate("rentMonthlyIrr", "rent_monthly_irr");
+  assignments.push(
+    `price_total_irr = CASE WHEN ${dealTypeExpression} IN ('sale', 'pre_sale', 'participation') THEN ${price} ELSE NULL END`,
+    `mortgage_irr = CASE WHEN ${dealTypeExpression} IN ('rent', 'mortgage') THEN ${mortgage} ELSE NULL END`,
+    `rent_monthly_irr = CASE WHEN ${dealTypeExpression} = 'rent' THEN ${rent} ELSE NULL END`
+  );
   const now = new Date().toISOString();
   values.push(now, officeId, propertyId);
   const updateStatement = db.prepare(`UPDATE properties SET ${assignments.join(", ")}, updated_at = ?${values.length - 2}
