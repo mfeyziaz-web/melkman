@@ -63,6 +63,20 @@ async function invoke(update, DB, extraEnv = {}) {
   });
 }
 
+test("webhook rejects Telegram HTTP 200 responses with ok false", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ ok: false, description: "bot was blocked" }, { status: 200 });
+  try {
+    const response = await invoke({ message: {
+      text: "/help", from: { id: 12345 }, chat: { id: 12345 }
+    } }, mockDb());
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "Telegram delivery failed" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("photo webhook archives the image and stores the confirmed archive reference", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
