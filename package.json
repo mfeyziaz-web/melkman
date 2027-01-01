@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:guided-registration && npm run test:guided-store && npm run test:guided-telegram && npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run test:divar && npm run typecheck",
+    "check": "npm run test:guided-registration && npm run test:guided-store && npm run test:guided-telegram && npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run test:divar && npm run test:divar-schema && npm run typecheck",
     "test:guided-registration": "node --experimental-strip-types --test tests/guided-property-registration.test.mjs",
     "test:guided-store": "node --experimental-strip-types --test tests/guided-registration-store.test.mjs",
     "test:guided-telegram": "node --experimental-strip-types --test tests/guided-telegram.test.mjs",
@@ -22,7 +22,8 @@
     "test:media": "node --experimental-strip-types --test tests/property-media-service.test.mjs",
     "test:telegram-archive": "node --experimental-strip-types --test tests/telegram-media-archive.test.mjs",
     "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs tests/telegram-webhook-registration.test.mjs",
-    "test:divar": "node --experimental-strip-types --test tests/divar-integration.test.mjs"
+    "test:divar": "node --experimental-strip-types --test tests/divar-integration.test.mjs",
+    "test:divar-schema": "node --experimental-strip-types --test tests/divar-submit-schema.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
