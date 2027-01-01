@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { updateProperty } from "../src/property-service.ts";
 
@@ -50,65 +51,23 @@ class SqliteD1Adapter {
 
 function createFixture() {
   const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON;");
+
+  // Apply the repository's real migrations instead of maintaining a parallel
+  // hand-written schema that can silently drift from production.
+  for (const migration of [
+    "0001_init.sql",
+    "0002_single_owner_per_office.sql",
+    "0003_property_query_indexes.sql",
+    "0004_guided_property_registration.sql",
+    "0005_idempotent_telegram_media.sql",
+    "0006_telegram_media_ingest_claims.sql"
+  ]) {
+    const sql = readFileSync(new URL(`../migrations/${migration}`, import.meta.url), "utf8");
+    sqlite.exec(sql);
+  }
+
   sqlite.exec(`
-    PRAGMA foreign_keys = ON;
-    CREATE TABLE offices (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      timezone TEXT NOT NULL DEFAULT 'Asia/Tehran',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE users (
-      id TEXT PRIMARY KEY,
-      telegram_user_id TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE office_memberships (
-      office_id TEXT NOT NULL,
-      user_id TEXT NOT NULL REFERENCES users(id),
-      role TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'active',
-      created_at TEXT NOT NULL,
-      PRIMARY KEY (office_id, user_id),
-      FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
-    );
-    CREATE TABLE properties (
-      id TEXT NOT NULL,
-      office_id TEXT NOT NULL,
-      property_code TEXT NOT NULL,
-      deal_type TEXT NOT NULL,
-      property_type TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'draft',
-      area_sqm REAL,
-      bedrooms INTEGER,
-      price_total_irr INTEGER,
-      mortgage_irr INTEGER,
-      rent_monthly_irr INTEGER,
-      neighborhood TEXT,
-      description TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (office_id, id),
-      UNIQUE (office_id, property_code),
-      FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE
-    );
-    CREATE TABLE audit_events (
-      id TEXT NOT NULL,
-      office_id TEXT NOT NULL,
-      actor_user_id TEXT,
-      event_type TEXT NOT NULL,
-      entity_type TEXT NOT NULL,
-      entity_id TEXT NOT NULL,
-      metadata_json TEXT NOT NULL DEFAULT '{}',
-      created_at TEXT NOT NULL,
-      PRIMARY KEY (office_id, id),
-      FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
-      FOREIGN KEY (office_id, actor_user_id)
-        REFERENCES office_memberships(office_id, user_id) ON DELETE RESTRICT
-    );
     INSERT INTO offices (id, name, created_at, updated_at)
       VALUES ('office-a', 'Office A', '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
     INSERT INTO users (id, telegram_user_id, created_at, updated_at)
@@ -122,6 +81,7 @@ function createFixture() {
       ('property-a', 'office-a', 'A-001', 'sale', 'apartment', 'draft',
        90000000000, 3000000000, 25000000, '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
   `);
+
   return { sqlite, db: new SqliteD1Adapter(sqlite) };
 }
 
