@@ -248,7 +248,12 @@ export async function updateProperty(
     if (key === "dealType") dealTypeExpression = placeholder;
   }
   const candidate = (key: "priceTotalIrr" | "mortgageIrr" | "rentMonthlyIrr", column: string) => {
-    if (input[key] === undefined) return column;
+    if (input[key] === undefined) {
+      // Keep existing amounts only when the deal type is unchanged.
+      // On a transition, omitted amounts must not leak stale values from
+      // the previous deal type into the new one.
+      return `CASE WHEN ${dealTypeExpression} = deal_type THEN ${column} ELSE NULL END`;
+    }
     values.push(input[key]);
     return `?${values.length}`;
   };
