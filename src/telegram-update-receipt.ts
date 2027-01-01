@@ -1,4 +1,4 @@
-const LEASE_MS = 60_000;
+const LEASE_MS = 5 * 60_000;
 
 export type TelegramUpdateClaim =
   | { status: "claimed"; leaseToken: string }
