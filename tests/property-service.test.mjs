@@ -260,11 +260,11 @@ test("normalizes monetary columns atomically when a property's deal type changes
 
   const mortgage = makeDb();
   await updateProperty(mortgage, "office-a", 123, "p1", { dealType: "mortgage" });
-  assert.match(mortgage.calls[1].sql, /mortgage_irr = CASE WHEN \\?1 IN \\('rent', 'mortgage'\\) THEN mortgage_irr ELSE NULL END/);
-  assert.match(mortgage.calls[1].sql, /rent_monthly_irr = CASE WHEN \\?1 = 'rent' THEN rent_monthly_irr ELSE NULL END/);
+  assert.ok(mortgage.calls[1].sql.includes("mortgage_irr = CASE WHEN ?1 IN ('rent', 'mortgage') THEN mortgage_irr ELSE NULL END"));
+  assert.ok(mortgage.calls[1].sql.includes("rent_monthly_irr = CASE WHEN ?1 = 'rent' THEN rent_monthly_irr ELSE NULL END"));
 
   const sale = makeDb();
   await updateProperty(sale, "office-a", 123, "p1", { dealType: "sale" });
-  assert.match(sale.calls[1].sql, /price_total_irr = CASE WHEN \\?1 IN \\('sale', 'pre_sale', 'participation'\\) THEN price_total_irr ELSE NULL END/);
-  assert.match(sale.calls[1].sql, /mortgage_irr = CASE WHEN \\?1 IN \\('rent', 'mortgage'\\) THEN mortgage_irr ELSE NULL END/);
+  assert.ok(sale.calls[1].sql.includes("price_total_irr = CASE WHEN ?1 IN ('sale', 'pre_sale', 'participation') THEN price_total_irr ELSE NULL END"));
+  assert.ok(sale.calls[1].sql.includes("mortgage_irr = CASE WHEN ?1 IN ('rent', 'mortgage') THEN mortgage_irr ELSE NULL END"));
 });
