@@ -15,6 +15,8 @@ function dbMock() {
       async first() { return { user_id: "u1", role: "agent", status: "active" }; },
       async run() { return { meta: { changes: 1 } }; } };
     return statement;
+  }, async batch(statements) {
+    return statements.map(() => ({ meta: { changes: 1 } }));
   }};
 }
 
