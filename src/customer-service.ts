@@ -1,4 +1,4 @@
-import { isValidCustomerCiphertextEnvelope } from "./customer-crypto.js";
+import { isValidCustomerCiphertextEnvelope } from "./customer-crypto.ts";
 import type { OfficeRole } from "./access-policy.js";
 
 export type CustomerKind = "buyer" | "seller" | "tenant" | "landlord" | "other";
