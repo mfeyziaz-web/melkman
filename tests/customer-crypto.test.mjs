@@ -6,7 +6,8 @@ import {
   encryptCustomerField,
   createPhoneLookupHmac,
   encryptCustomerFieldWithKeyring,
-  decryptCustomerFieldWithKeyring
+  decryptCustomerFieldWithKeyring,
+  createEncryptedCustomerFieldsWithKeyring
 } from "../src/customer-crypto.ts";
 
 const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
@@ -104,3 +105,53 @@ test("keyring can decrypt legacy v1 envelopes with an explicit legacy key", asyn
   };
   assert.equal(await decryptCustomerFieldWithKeyring(legacyEnvelope, "office-a", "notes", ring), "legacy data");
 });
+
+test("encrypts complete customer records with the active keyring and independent phone HMAC", async () => {
+  const oldKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const activeKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const independentLookupKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const config = {
+    keyring: {
+      activeKeyId: "active-2027",
+      legacyKeyId: "legacy-2026",
+      keys: { "active-2027": activeKey, "legacy-2026": oldKey }
+    },
+    phoneLookupKeyBase64Url: independentLookupKey
+  };
+  const fields = await createEncryptedCustomerFieldsWithKeyring({
+    name: "مریم رضایی", phone: "+989121234567", notes: "تماس عصر"
+  }, "office-a", config);
+  assert.match(fields.nameCiphertext, /^v2\.active-2027\./);
+  assert.match(fields.phoneCiphertext ?? "", /^v2\.active-2027\./);
+  assert.match(fields.notesCiphertext ?? "", /^v2\.active-2027\./);
+  assert.equal(await decryptCustomerFieldWithKeyring(fields.nameCiphertext, "office-a", "name", config.keyring), "مریم رضایی");
+  assert.equal(await decryptCustomerFieldWithKeyring(fields.phoneCiphertext ?? "", "office-a", "phone", config.keyring), "+989121234567");
+  assert.equal(await decryptCustomerFieldWithKeyring(fields.notesCiphertext ?? "", "office-a", "notes", config.keyring), "تماس عصر");
+  assert.equal(fields.phoneLookupHmac, await createPhoneLookupHmac("+989121234567", independentLookupKey));
+});
+
+test("rejects customer record encryption when active key is missing", async () => {
+  await assert.rejects(() => createEncryptedCustomerFieldsWithKeyring(
+    { name: "مریم" }, "office-a",
+    { keyring: { activeKeyId: "missing", keys: {} }, phoneLookupKeyBase64Url: lookupKey }
+  ));
+});
+
+test("versioned keyring envelopes remain bound to the office and field context", async () => {
+  const ring = { activeKeyId: "tenant-key", keys: { "tenant-key": encryptionKey } };
+  const envelope = await encryptCustomerFieldWithKeyring("tenant secret", "office-a", "name", ring);
+  await assert.rejects(() => decryptCustomerFieldWithKeyring(envelope, "office-b", "name", ring));
+  await assert.rejects(() => decryptCustomerFieldWithKeyring(envelope, "office-a", "notes", ring));
+});
+
+test("versioned customer encryption leaves absent optional fields empty", async () => {
+  const ring = { activeKeyId: "tenant-key", keys: { "tenant-key": encryptionKey } };
+  const fields = await createEncryptedCustomerFieldsWithKeyring({ name: "مریم", phone: null, notes: "" }, "office-a", {
+    keyring: ring, phoneLookupKeyBase64Url: lookupKey
+  });
+  assert.match(fields.nameCiphertext, /^v2\.tenant-key\./);
+  assert.equal(fields.phoneCiphertext, null);
+  assert.equal(fields.notesCiphertext, null);
+  assert.equal(fields.phoneLookupHmac, null);
+});
+
