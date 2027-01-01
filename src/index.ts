@@ -610,7 +610,8 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       }
     } else {
       if (receiptLeaseToken && env.DB && updateId !== undefined) {
-        await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+        const completed = await completeTelegramUpdate(env.DB, updateId, receiptLeaseToken);
+        if (!completed) return json({ error: "Telegram update receipt completion failed" }, 503);
         receiptLeaseToken = null;
       }
       return json({ ok: true, ignored: true });
