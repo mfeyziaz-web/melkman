@@ -3,10 +3,12 @@ import { createProperty, generateListingDraft, listProperties, searchProperties,
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.ts";
 import { matchPropertiesToRequirement } from "./property-matching.ts";
 import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
+import { createCustomerFromPlaintext } from "./customer-application-service.ts";
+import { listCustomers, updateCustomerStatus, type CustomerKind, type CustomerStatus } from "./customer-service.ts";
 import { canAttachPropertyMedia, listPropertyMedia, registerPropertyMedia } from "./property-media-service.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
-interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; DB?: D1Database; }
+interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; TELEGRAM_ARCHIVE_CHAT_ID?: string; CUSTOMER_CRYPTO_CONFIG?: string; DB?: D1Database; }
 interface TelegramUpdate { message?: { message_id?: number; text?: string; caption?: string; photo?: TelegramPhotoSize[]; from?: { id?: number }; chat?: { id?: number }; } }
 type Role = "owner" | "admin" | "agent" | "finance" | "read_only";
 interface Membership { user_id: string; role: Role; status: "invited" | "active" | "suspended"; }
@@ -168,6 +170,9 @@ function commandHelp(): string {
     "/setpropertystatus دفتر ملک وضعیت — تغییر وضعیت (draft/active/reserved/sold/rented/archived)",
     "/addrequirement دفتر مشتری deal=sale;types=apartment,house;areas=سعادت‌آباد|شهرک غرب;area_min=70;area_max=120;budget_min=50000000000;budget_max=90000000000;bedrooms=2;move_in=2027-02-01 — ثبت نیاز مشتری",
     "/matchproperties دفتر شناسه‌نیازمندی — تطبیق ملک‌های فعال با نیاز مشتری",
+    "/newcustomer دفتر نوع name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes — ثبت رمزگذاری‌شده مشتری (رضایت الزامی)",
+    "/customers دفتر — فهرست شناسه و وضعیت مشتریان، بدون نمایش اطلاعات شخصی",
+    "/customerstatus دفتر مشتری وضعیت — تغییر وضعیت (active/inactive/blocked)",
     "/requirements دفتر مشتری — نمایش نیازمندی‌های مشتری",
     "/editrequirement دفتر شناسه‌نیازمندی deal=rent;areas=ونک|جردن;budget_max=300000000 — جایگزینی کامل معیارهای نیازمندی",
     "در دستورهای جست‌وجو و ویرایش، فیلدها را با ; جدا کنید. برای پاک‌کردن area، neighborhood یا description مقدار خالی بنویسید.",
@@ -278,6 +283,46 @@ async function handleCommand(text: string, telegramUserId: number, chatId: numbe
       description: values.description
     });
     return result.ok ? "مشخصات ملک با موفقیت ویرایش شد." : result.message;
+  }
+  if (command === "/newcustomer") {
+    const match = argument.match(/^(\\S+)\\s+(buyer|seller|tenant|landlord|other)(?:\\s+([\\s\\S]*))?$/i);
+    const officeId = match?.[1] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(officeId) || !match) {
+      return "نمونه: /newcustomer شناسه‌دفتر buyer name=نام مشتری;phone=شماره;notes=یادداشت;consent=yes";
+    }
+    const values = parseKeyValues(match[3] ?? "");
+    if (!values || !values.name?.trim()) return "نام مشتری الزامی است؛ فیلدها را با ; جدا کنید.";
+    const allowed = new Set(["name", "phone", "notes", "consent"]);
+    if (Object.keys(values).some(key => !allowed.has(key))) return "یکی از فیلدهای مشتری ناشناخته است.";
+    if (values.consent !== "yes") return "ثبت مشتری فقط پس از دریافت رضایت صریح مجاز است؛ consent=yes را وارد کنید.";
+    if (!env.CUSTOMER_CRYPTO_CONFIG) return "ثبت مشتری موقتاً غیرفعال است؛ تنظیم امن کلید رمزنگاری هنوز انجام نشده است.";
+    const result = await createCustomerFromPlaintext(db, officeId, telegramUserId, {
+      customerKind: match[2]!.toLowerCase() as CustomerKind,
+      name: values.name.trim(),
+      phone: values.phone?.trim() || null,
+      notes: values.notes?.trim() || null,
+      consentRecordedAt: new Date().toISOString()
+    }, env.CUSTOMER_CRYPTO_CONFIG);
+    return result.ok ? "مشتری با موفقیت و به‌صورت رمزگذاری‌شده ثبت شد. شناسه: " + result.id : result.message;
+  }
+  if (command === "/customers") {
+    const officeId = argument.trim();
+    if (!/^[0-9a-f-]{36}$/i.test(officeId)) return "نمونه: /customers شناسه‌دفتر";
+    const result = await listCustomers(db, officeId, telegramUserId);
+    if (!result.ok) return result.message;
+    if (!result.rows.length) return "مشتری‌ای در این دفتر ثبت نشده است.";
+    return ["فهرست مشتریان (بدون اطلاعات شخصی):", ...result.rows.map((row, i) =>
+      `${i + 1}. ${row.customer_kind} | ${row.status}\\nشناسه: ${row.id}`
+    )].join("\\n\\n");
+  }
+  if (command === "/customerstatus") {
+    const parts = argument.split(/\\s+/).filter(Boolean);
+    const [officeId = "", customerId = "", status] = parts;
+    if (parts.length !== 3 || !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(customerId)) {
+      return "نمونه: /customerstatus شناسه‌دفتر شناسه‌مشتری inactive";
+    }
+    const result = await updateCustomerStatus(db, officeId, telegramUserId, customerId, status as CustomerStatus);
+    return result.ok ? "وضعیت مشتری به‌روزرسانی شد." : result.message;
   }
   if (command === "/addrequirement") {
     const match = argument.match(/^(\S+)\s+(\S+)(?:\s+([\s\S]*))?$/);
