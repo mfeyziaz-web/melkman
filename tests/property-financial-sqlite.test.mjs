@@ -241,3 +241,42 @@ test("rolls back the property update if the audit insert fails", async () => {
     sqlite.close();
   }
 });
+
+
+for (const dealType of ["pre_sale", "participation"]) {
+  test(`preserves sale price and clears rent fields when changing to ${dealType}`, async () => {
+    const { sqlite, db } = createFixture();
+    try {
+      const result = await updateProperty(db, "office-a", 123, "property-a", { dealType });
+      assert.deepEqual(result, { ok: true });
+      assert.deepEqual(financialState(sqlite), {
+        deal_type: dealType,
+        price_total_irr: 90000000000,
+        mortgage_irr: null,
+        rent_monthly_irr: null
+      });
+    } finally {
+      sqlite.close();
+    }
+  });
+}
+
+test("preserves the current sale price when editing a non-financial field", async () => {
+  const { sqlite, db } = createFixture();
+  try {
+    sqlite.prepare(`
+      UPDATE properties SET mortgage_irr = NULL, rent_monthly_irr = NULL
+      WHERE id = 'property-a'
+    `).run();
+    const result = await updateProperty(db, "office-a", 123, "property-a", { areaSqm: 90 });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(financialState(sqlite), {
+      deal_type: "sale",
+      price_total_irr: 90000000000,
+      mortgage_irr: null,
+      rent_monthly_irr: null
+    });
+  } finally {
+    sqlite.close();
+  }
+});
