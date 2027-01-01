@@ -169,7 +169,7 @@ test("review offers field-level editing and persists the selected step", async (
   assert.equal(result.keyboard.inline_keyboard[0][0].text, "↩️ بازگشت");
 });
 
-test("skip button clears the previously saved optional value while editing", async () => {
+test("skip button and later inputs preserve cumulative edits until review", async () => {
   const updates = [];
   const original = {
     dealType: "sale", propertyType: "apartment", neighborhood: "مرکز شهر",
@@ -190,12 +190,18 @@ test("skip button clears the previously saved optional value while editing", asy
         values: [],
         bind(...values) { statement.values = values; return statement; },
         async first() { return sql.includes("FROM property_registration_sessions s") ? row : null; },
-        async run() { updates.push({ sql, values: statement.values }); return { meta: { changes: 1 } }; },
+        async run() {
+          updates.push({ sql, values: statement.values });
+          row.step = statement.values[0];
+          row.draft_json = statement.values[1];
+          row.updated_at = statement.values[3];
+          return { meta: { changes: 1 } };
+        },
       };
       return statement;
     },
   };
-  const result = await handleGuidedTelegramUpdate({
+  const skipped = await handleGuidedTelegramUpdate({
     callback_query: {
       id: "skip-edited-bedroom",
       data: "g:opaque-token:skip",
@@ -204,17 +210,38 @@ test("skip button clears the previously saved optional value while editing", asy
     },
   }, { ...env, DB: db });
 
-  assert.equal(result.handled, true);
-  assert.match(result.text, /لطفاً اطلاعات ملک را بررسی کنید/);
-  assert.equal(updates.length, 1);
-  assert.equal(updates[0].values[0], "review");
-  const savedDraft = JSON.parse(updates[0].values[1]);
+  assert.equal(skipped.handled, true);
+  assert.match(skipped.text, /قیمت کل را به ریال/);
+  assert.equal(row.step, "price");
+  let savedDraft = JSON.parse(row.draft_json);
   assert.equal(savedDraft.bedrooms, undefined);
   assert.equal(savedDraft.priceIrr, original.priceIrr);
-  assert.equal(savedDraft.neighborhood, original.neighborhood);
+  assert.equal(JSON.parse(savedDraft.__editSnapshot).bedrooms, undefined);
+
+  const changedPrice = await handleGuidedTelegramUpdate({
+    message: { text: "8500000000", from: { id: 101 }, chat: { id: 101, type: "private" } },
+  }, { ...env, DB: db });
+  assert.equal(changedPrice.handled, true);
+  assert.equal(row.step, "description");
+  savedDraft = JSON.parse(row.draft_json);
+  assert.equal(savedDraft.bedrooms, undefined);
+  assert.equal(savedDraft.priceIrr, 8500000000);
+  assert.equal(JSON.parse(savedDraft.__editSnapshot).priceIrr, 8500000000);
+
+  const changedDescription = await handleGuidedTelegramUpdate({
+    message: { text: "آسانسور دارد", from: { id: 101 }, chat: { id: 101, type: "private" } },
+  }, { ...env, DB: db });
+  assert.equal(changedDescription.handled, true);
+  assert.equal(row.step, "review");
+  savedDraft = JSON.parse(row.draft_json);
+  assert.equal(savedDraft.bedrooms, undefined);
+  assert.equal(savedDraft.priceIrr, 8500000000);
+  assert.equal(savedDraft.description, "آسانسور دارد");
   assert.equal(savedDraft.__editSnapshot, undefined);
-  assert.equal(result.keyboard.inline_keyboard[0][0].callback_data, "g:opaque-token:yes");
+  assert.match(changedDescription.text, /۸۵۰۰۰۰۰۰۰۰|8500000000/);
+  assert.equal(updates.length, 3);
 });
+
 
 test("review edit menu omits monthly rent for non-rent deals", async () => {
   const row = {
