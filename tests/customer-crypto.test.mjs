@@ -149,7 +149,7 @@ test("versioned customer encryption leaves absent optional fields empty", async 
   const fields = await createEncryptedCustomerFieldsWithKeyring({ name: "مریم", phone: null, notes: "" }, "office-a", {
     keyring: ring, phoneLookupKeyBase64Url: lookupKey
   });
-  assert.match(fields.nameCiphertext, /^v2\\.tenant-key\\./);
+  assert.match(fields.nameCiphertext, /^v2\.tenant-key\./);
   assert.equal(fields.phoneCiphertext, null);
   assert.equal(fields.notesCiphertext, null);
   assert.equal(fields.phoneLookupHmac, null);
