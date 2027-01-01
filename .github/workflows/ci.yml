@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, feature/guided-property-registration, feature/property-financial-normalization, test/property-financial-sqlite]
   pull_request:
-    branches: [main, feature/guided-property-registration]
+    branches: [main, feature/guided-property-registration, feature/property-financial-normalization]
 
 permissions:
   contents: read
