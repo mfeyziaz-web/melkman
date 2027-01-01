@@ -1,14 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCustomer, listCustomers, updateCustomerStatus, validateCustomerInput } from "../src/customer-service.ts";
+import { encryptCustomerField } from "../src/customer-crypto.ts";
+
+const testKey = Buffer.alloc(32, 7).toString("base64url");
+const validNameEnvelope = await encryptCustomerField("علی رضایی", "office-a", "name", testKey);
+const validPhoneEnvelope = await encryptCustomerField("+989121234567", "office-a", "phone", testKey);
+const validNotesEnvelope = await encryptCustomerField("پیگیری عصر", "office-a", "notes", testKey);
 
 const valid = {
   customerKind: "buyer",
-  nameCiphertext: "v1:0123456789abcdef:encrypted-payload",
-  phoneCiphertext: "v1:fedcba9876543210:encrypted-phone",
+  nameCiphertext: validNameEnvelope,
+  phoneCiphertext: validPhoneEnvelope,
   phoneLookupHmac: "a".repeat(64),
   consentRecordedAt: "2026-12-30T00:00:00.000Z",
-  notesCiphertext: "v1:0123456789abcdef:encrypted-notes"
+  notesCiphertext: validNotesEnvelope
 };
 
 test("accepts encrypted customer data", () => {
@@ -17,6 +23,10 @@ test("accepts encrypted customer data", () => {
 
 test("rejects plaintext or missing customer name envelope", () => {
   assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "علی رضایی" }), null);
+  assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "v1.AAAAAAAAAAAAAAAA.dGV4dA" }), null);
+  assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "v2.bad.key.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA" }), null);
+  assert.notEqual(validateCustomerInput({ ...valid, phoneCiphertext: "plain text that is long enough" }), null);
+  assert.notEqual(validateCustomerInput({ ...valid, notesCiphertext: "v1.AAAAAAAAAAAAAAAA.AAAA" }), null);
   assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: "" }), null);
 });
 

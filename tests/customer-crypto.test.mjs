@@ -6,7 +6,8 @@ import {
   encryptCustomerField,
   createPhoneLookupHmac,
   encryptCustomerFieldWithKeyring,
-  decryptCustomerFieldWithKeyring
+  decryptCustomerFieldWithKeyring,
+  isValidCustomerCiphertextEnvelope
 } from "../src/customer-crypto.ts";
 
 const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
@@ -103,4 +104,22 @@ test("keyring can decrypt legacy v1 envelopes with an explicit legacy key", asyn
     keys: { legacy: oldKey, current: currentKey }
   };
   assert.equal(await decryptCustomerFieldWithKeyring(legacyEnvelope, "office-a", "notes", ring), "legacy data");
+});
+
+test("validates only canonical v1 and v2 AES-GCM envelope structure", async () => {
+  const v1 = await encryptCustomerField("valid v1", "office-a", "name", encryptionKey);
+  const ring = { activeKeyId: "key_2027", keys: { key_2027: encryptionKey } };
+  const v2 = await encryptCustomerFieldWithKeyring("valid v2", "office-a", "name", ring);
+  assert.equal(isValidCustomerCiphertextEnvelope(v1), true);
+  assert.equal(isValidCustomerCiphertextEnvelope(v2), true);
+  for (const malformed of [
+    "plaintext that is longer than sixteen chars",
+    "v1.AAAAAAAAAAAAAAAA.dGV4dA",
+    "v1.AAAAAAAAAAAAAAA=.AAAAAAAAAAAAAAAAAAAAAA",
+    "v2.bad.key.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
+    "v2.key_2027.AAAAAAAAAAAAAAAA.dGV4dA",
+    "",
+    null,
+    42
+  ]) assert.equal(isValidCustomerCiphertextEnvelope(malformed), false);
 });
