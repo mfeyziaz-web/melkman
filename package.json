@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:customer-sqlite && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run test:customer-application && npm run typecheck",
+    "check": "npm run test:telegram-receipt && npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:customer-sqlite && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run test:customer-application && npm run typecheck",
     "test:access": "node --experimental-strip-types --test tests/access-policy.test.mjs",
     "test:property": "node --experimental-strip-types --test tests/property-service.test.mjs",
     "test:customer": "node --experimental-strip-types --test tests/customer-service.test.mjs",
@@ -20,7 +20,8 @@
     "test:telegram-archive": "node --experimental-strip-types --test tests/telegram-media-archive.test.mjs",
     "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs",
     "test:customer-application": "node --experimental-strip-types --test tests/customer-application-service.test.mjs",
-    "test:customer-sqlite": "node --experimental-strip-types --experimental-sqlite --test tests/customer-atomicity-sqlite.test.mjs"
+    "test:customer-sqlite": "node --experimental-strip-types --experimental-sqlite --test tests/customer-atomicity-sqlite.test.mjs",
+    "test:telegram-receipt": "node --experimental-strip-types --experimental-sqlite --test tests/telegram-update-receipt.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
