@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia, findPropertyMediaBySource, claimTelegramMediaIngest, releaseTelegramMediaIngest, completeTelegramMediaIngest } from "../src/property-media-service.ts";
+import { validatePropertyMediaInput, registerPropertyMedia, listPropertyMedia, removePropertyMedia, canAttachPropertyMedia, findPropertyMediaBySource, claimTelegramMediaIngest, releaseTelegramMediaIngest, stageTelegramMediaArchive, completeTelegramMediaIngest } from "../src/property-media-service.ts";
 
 const valid = { telegramFileId: "AgAC_file", mediaKind: "photo", archiveMessageId: "901", position: 0 };
 test("validates Telegram archive media references", () => {
@@ -139,6 +139,17 @@ function ingestDb(existingMedia = null, initialRow = null) {
             }
             return { meta: { changes: 0 } };
           }
+          if (sql.includes("UPDATE telegram_media_ingest") && sql.includes("SET telegram_file_id")) {
+            const [fileId, archiveId, now, officeId, propertyId, chatId, messageId, token] = values;
+            if (row && row.office_id === officeId && row.property_id === propertyId &&
+                row.source_chat_id === String(chatId) && row.source_message_id === messageId &&
+                row.status === "pending" && row.lease_token === token && row.lease_expires_at > now &&
+                (!row.telegram_file_id || (row.telegram_file_id === fileId && row.archive_message_id === archiveId))) {
+              row.telegram_file_id = fileId; row.archive_message_id = archiveId; row.updated_at = now;
+              return { meta: { changes: 1 } };
+            }
+            return { meta: { changes: 0 } };
+          }
           if (sql.includes("UPDATE telegram_media_ingest") && sql.includes("SET lease_expires_at")) {
             const [now, officeId, propertyId, chatId, messageId, token] = values;
             if (row && row.office_id === officeId && row.property_id === propertyId &&
@@ -253,4 +264,24 @@ test("an expired lease cannot finalize even if it has not yet been reclaimed", a
   assert.equal(result.ok, false);
   assert.equal(db.row.status, "pending");
   assert.equal(db.insertedMedia, null);
+});
+
+test("reclaimed lease reuses a staged archive reference instead of copying the photo again", async () => {
+  const db = ingestDb();
+  const first = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 464, 1);
+  assert.equal(first.status, "claimed");
+  if (first.status !== "claimed") return;
+  const archived = { telegramFileId: "already-archived-file", archiveMessageId: "archive-904" };
+  assert.equal(await stageTelegramMediaArchive(db, "office-a", "p1", 123, 464, first.leaseToken, archived), true);
+  await releaseTelegramMediaIngest(db, "office-a", "p1", 123, 464, first.leaseToken);
+  const retry = await claimTelegramMediaIngest(db, "office-a", "p1", 123, 464);
+  assert.equal(retry.status, "claimed");
+  if (retry.status !== "claimed") return;
+  assert.deepEqual(retry.archived, archived);
+  const result = await completeTelegramMediaIngest(db, "office-a", "p1", 12345, 123, 464, retry.leaseToken, {
+    telegramFileId: retry.archived!.telegramFileId, mediaKind: "photo", archiveMessageId: retry.archived!.archiveMessageId
+  });
+  assert.equal(result.ok, true);
+  assert.equal(db.row.status, "completed");
+  assert.equal(db.insertedMedia.telegram_file_id, archived.telegramFileId);
 });
