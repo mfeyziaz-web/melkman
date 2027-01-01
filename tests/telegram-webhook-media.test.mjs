@@ -280,3 +280,35 @@ test("failed archive-reference staging does not attempt final property-media reg
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("webhook treats HTTP 200 with Telegram ok=false as a delivery failure", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    ok: false,
+    error_code: 400,
+    description: "Bad Request: chat not found"
+  });
+  try {
+    const response = await invoke({
+      message: { text: "/help", from: { id: 12345 }, chat: { id: 12345, type: "private" } }
+    });
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "Telegram delivery failed" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("webhook treats an unreadable Telegram send response as a delivery failure", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("not-json", { status: 200 });
+  try {
+    const response = await invoke({
+      message: { text: "/help", from: { id: 12345 }, chat: { id: 12345, type: "private" } }
+    });
+    assert.equal(response.status, 502);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
