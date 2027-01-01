@@ -25,7 +25,8 @@ export async function copyTelegramPhotoToArchive(
   token: string,
   archiveChatId: string,
   photos: TelegramPhotoSize[],
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  caption?: string
 ): Promise<{ ok: true; archived: ArchivedTelegramPhoto } | { ok: false; message: string }> {
   if (!token || !archiveChatId.trim()) return { ok: false, message: "آرشیو خصوصی تلگرام پیکربندی نشده است." };
   if (!selectLargestPhoto(photos)) return { ok: false, message: "تصویر معتبر دریافت نشد." };
@@ -37,7 +38,8 @@ export async function copyTelegramPhotoToArchive(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         chat_id: archiveChatId,
-        photo: selectLargestPhoto(photos)!.file_id
+        photo: selectLargestPhoto(photos)!.file_id,
+        ...(caption ? { caption: caption.slice(0, 1024) } : {})
       }),
       signal: AbortSignal.timeout(8_000)
     });
