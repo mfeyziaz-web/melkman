@@ -15,9 +15,12 @@ export interface KenarAssetsClientOptions {
 }
 
 export class KenarAssetsApiError extends Error {
-  constructor(message: string, readonly status?: number) {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
     super(message);
     this.name = "KenarAssetsApiError";
+    this.status = status;
   }
 }
 
