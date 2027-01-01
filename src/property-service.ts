@@ -249,10 +249,14 @@ export async function updateProperty(
   }
   const candidate = (key: "priceTotalIrr" | "mortgageIrr" | "rentMonthlyIrr", column: string) => {
     if (input[key] === undefined) {
-      // Keep existing amounts only when the deal type is unchanged.
-      // On a transition, omitted amounts must not leak stale values from
-      // the previous deal type into the new one.
-      return `CASE WHEN ${dealTypeExpression} = deal_type THEN ${column} ELSE NULL END`;
+      // Preserve only fields that are valid for both the stored and target
+      // deal types; this prevents stale values crossing incompatible types.
+      const compatible = key === "priceTotalIrr"
+        ? `deal_type IN ('sale', 'pre_sale', 'participation') AND ${dealTypeExpression} IN ('sale', 'pre_sale', 'participation')`
+        : key === "mortgageIrr"
+          ? `deal_type IN ('rent', 'mortgage') AND ${dealTypeExpression} IN ('rent', 'mortgage')`
+          : `deal_type = 'rent' AND ${dealTypeExpression} = 'rent'`;
+      return `CASE WHEN ${compatible} THEN ${column} ELSE NULL END`;
     }
     values.push(input[key]);
     return `?${values.length}`;
