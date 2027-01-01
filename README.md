@@ -28,6 +28,7 @@ The Wrangler configuration is local-development scaffolding. It does not create 
 
 - [Initial architecture](docs/architecture.md)
 - [Development roadmap](docs/roadmap.md)
+- [Customer data protection](docs/customer-privacy.md)
 
 ## Cost and safety rules
 
