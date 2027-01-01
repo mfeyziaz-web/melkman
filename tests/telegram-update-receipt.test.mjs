@@ -67,3 +67,31 @@ test("releases only the matching active lease", async () => {
     assert.equal((await claimTelegramUpdate(db, 404)).status, "claimed");
   } finally { sqlite.close(); }
 });
+
+test("prunes completed receipts older than 30 days but preserves recent and active receipts", async () => {
+  const { sqlite, db } = fixture();
+  try {
+    sqlite.prepare(`INSERT INTO telegram_update_receipts
+      (update_id, status, lease_token, lease_expires_at, created_at, updated_at)
+      VALUES (?, 'completed', NULL, NULL, ?, ?)`).run(
+      501, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"
+    );
+    sqlite.prepare(`INSERT INTO telegram_update_receipts
+      (update_id, status, lease_token, lease_expires_at, created_at, updated_at)
+      VALUES (?, 'completed', NULL, NULL, ?, ?)`).run(
+      502, "2026-12-20T00:00:00.000Z", "2026-12-20T00:00:00.000Z"
+    );
+    sqlite.prepare(`INSERT INTO telegram_update_receipts
+      (update_id, status, lease_token, lease_expires_at, created_at, updated_at)
+      VALUES (?, 'processing', ?, ?, ?, ?)`).run(
+      503, "active-lease", "2027-01-01T00:10:00.000Z",
+      "2027-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"
+    );
+
+    const result = await claimTelegramUpdate(db, 504, new Date("2027-01-01T00:00:00.000Z"));
+    assert.equal(result.status, "claimed");
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM telegram_update_receipts WHERE update_id = 501").get().count, 0);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM telegram_update_receipts WHERE update_id = 502").get().count, 1);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM telegram_update_receipts WHERE update_id = 503 AND status = 'processing'").get().count, 1);
+  } finally { sqlite.close(); }
+});
