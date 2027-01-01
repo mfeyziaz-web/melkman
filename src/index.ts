@@ -442,7 +442,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   const caption = message?.caption;
   if (typeof chatId !== "number" || typeof telegramUserId !== "number") return json({ ok: true, ignored: true });
   try {
-    let reply: string;
+    let reply = "";
     if (typeof text === "string") {
       reply = await handleCommand(text, telegramUserId, chatId, env);
     } else if (typeof caption === "string" && Array.isArray(message?.photo) && typeof message?.message_id === "number") {
