@@ -4,11 +4,11 @@ import { createCustomer, listCustomers, updateCustomerStatus, validateCustomerIn
 
 const valid = {
   customerKind: "buyer",
-  nameCiphertext: "v1:0123456789abcdef:encrypted-payload",
-  phoneCiphertext: "v1:fedcba9876543210:encrypted-phone",
+  nameCiphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
+  phoneCiphertext: "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
   phoneLookupHmac: "a".repeat(64),
   consentRecordedAt: "2026-12-30T00:00:00.000Z",
-  notesCiphertext: "v1:0123456789abcdef:encrypted-notes"
+  notesCiphertext: "v2.key_1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA"
 };
 
 test("accepts encrypted customer data", () => {
@@ -93,4 +93,18 @@ test("updates customer status only for writable members and same-office records"
   const denied = await updateCustomerStatus(deniedDb, "office-a", 456, "customer-1", "blocked");
   assert.equal(denied.ok, false);
   assert.equal(deniedDb.calls.length, 1);
+});
+
+test("rejects malformed or non-canonical AES-GCM envelopes", () => {
+  for (const value of [
+    "علی رضایی",
+    "v1:0123456789abcdef:encrypted",
+    "v1.AAAAAAAAAAAAAAAA.AQ",
+    "v2.bad.key.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
+    "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.trailing"
+  ]) {
+    assert.notEqual(validateCustomerInput({ ...valid, nameCiphertext: value }), null);
+  }
+  assert.notEqual(validateCustomerInput({ ...valid, phoneCiphertext: "plain phone value" }), null);
+  assert.notEqual(validateCustomerInput({ ...valid, notesCiphertext: "plaintext notes" }), null);
 });
