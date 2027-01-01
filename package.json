@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:guided-registration && npm run test:guided-store && npm run test:guided-telegram && npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck",
+    "check": "npm run test:guided-registration && npm run test:guided-store && npm run test:guided-telegram && npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck && npm run test:customer-sqlite && npm run test:telegram-receipt && npm run test:telegram-webhook-idempotency && npm run test:customer-application",
     "test:guided-registration": "node --experimental-strip-types --test tests/guided-property-registration.test.mjs",
     "test:guided-store": "node --experimental-strip-types --test tests/guided-registration-store.test.mjs",
     "test:guided-telegram": "node --experimental-strip-types --test tests/guided-telegram.test.mjs",
@@ -21,7 +21,11 @@
     "test:matching": "node --experimental-strip-types --test tests/property-matching.test.mjs",
     "test:media": "node --experimental-strip-types --test tests/property-media-service.test.mjs",
     "test:telegram-archive": "node --experimental-strip-types --test tests/telegram-media-archive.test.mjs",
-    "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs tests/telegram-webhook-registration.test.mjs"
+    "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs tests/telegram-webhook-registration.test.mjs",
+    "test:customer-sqlite": "node --experimental-strip-types --test tests/customer-atomicity-sqlite.test.mjs",
+    "test:telegram-receipt": "node --experimental-strip-types --test tests/telegram-update-receipt.test.mjs",
+    "test:telegram-webhook-idempotency": "node --experimental-strip-types --test tests/telegram-webhook-idempotency.test.mjs",
+    "test:customer-application": "node --experimental-strip-types --test tests/customer-application-service.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
