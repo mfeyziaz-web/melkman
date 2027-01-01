@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "check": "npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck",
+    "check": "npm run test:access && npm run test:property && npm run test:media && npm run test:telegram-archive && npm run test:telegram-webhook && npm run test:customer && npm run test:customer-sqlite && npm run test:requirements && npm run test:requirement-command && npm run test:matching && npm run test:customer-crypto && npm run test:customer-rotation && npm run typecheck",
     "test:access": "node --experimental-strip-types --test tests/access-policy.test.mjs",
     "test:property": "node --experimental-strip-types --test tests/property-service.test.mjs",
     "test:customer": "node --experimental-strip-types --test tests/customer-service.test.mjs",
@@ -18,7 +18,8 @@
     "test:matching": "node --experimental-strip-types --test tests/property-matching.test.mjs",
     "test:media": "node --experimental-strip-types --test tests/property-media-service.test.mjs",
     "test:telegram-archive": "node --experimental-strip-types --test tests/telegram-media-archive.test.mjs",
-    "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs"
+    "test:telegram-webhook": "node --experimental-strip-types --test tests/telegram-webhook-media.test.mjs",
+    "test:customer-sqlite": "node --experimental-strip-types --experimental-sqlite --test tests/customer-atomicity-sqlite.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

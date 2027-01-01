@@ -78,22 +78,28 @@ export async function createCustomer(
   const invalid = validateCustomerInput(input);
   if (invalid) return { ok: false, message: invalid };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteCustomerData(member)) return { ok: false, message: "برای ثبت مشتری در این دفتر دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteCustomerData(member)) return { ok: false, message: "برای ثبت مشتری در این دفتر دسترسی فعال و مجاز ندارید." };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
-    await db.prepare(`INSERT INTO customers
-      (id, office_id, customer_kind, name_ciphertext, phone_ciphertext, phone_lookup_hmac,
-       status, consent_recorded_at, notes_ciphertext, created_at, updated_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?8, ?9, ?9)`)
-      .bind(id, officeId, input.customerKind, input.nameCiphertext,
-        input.phoneCiphertext ?? null, input.phoneLookupHmac ?? null,
-        input.consentRecordedAt ?? null, input.notesCiphertext ?? null, now).run();
-    await db.prepare(`INSERT INTO audit_events
-      (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-      VALUES (?1, ?2, ?3, 'customer.created', 'customer', ?4, ?5, ?6)`)
-      .bind(crypto.randomUUID(), officeId, member!.user_id, id,
-        JSON.stringify({ customer_kind: input.customerKind }), now).run();
+    const results = await db.batch([
+      db.prepare(`INSERT INTO customers
+        (id, office_id, customer_kind, name_ciphertext, phone_ciphertext, phone_lookup_hmac,
+         status, consent_recorded_at, notes_ciphertext, created_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?8, ?9, ?9)`)
+        .bind(id, officeId, input.customerKind, input.nameCiphertext,
+          input.phoneCiphertext ?? null, input.phoneLookupHmac ?? null,
+          input.consentRecordedAt ?? null, input.notesCiphertext ?? null, now),
+      db.prepare(`INSERT INTO audit_events
+        (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        SELECT ?1, ?2, ?3, 'customer.created', 'customer', ?4, ?5, ?6
+        WHERE EXISTS (SELECT 1 FROM customers WHERE office_id = ?2 AND id = ?4)`)
+        .bind(crypto.randomUUID(), officeId, member.user_id, id,
+          JSON.stringify({ customer_kind: input.customerKind }), now)
+    ]);
+    if (results.some(result => result.meta.changes !== 1)) {
+      return { ok: false, message: "ثبت مشتری و رویداد حسابرسی به‌صورت کامل انجام نشد." };
+    }
     return { ok: true, id };
   } catch {
     return { ok: false, message: "ثبت مشتری انجام نشد. داده‌ها را بررسی کنید و دوباره تلاش کنید." };
@@ -117,14 +123,23 @@ export async function updateCustomerStatus(
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   if (!CUSTOMER_STATUSES.includes(status)) return { ok: false, message: "وضعیت مشتری معتبر نیست." };
   const member = await membershipFor(db, officeId, telegramUserId);
-  if (!canWriteCustomerData(member)) return { ok: false, message: "برای تغییر وضعیت مشتری دسترسی فعال و مجاز ندارید." };
+  if (!member || !canWriteCustomerData(member)) return { ok: false, message: "برای تغییر وضعیت مشتری دسترسی فعال و مجاز ندارید." };
   const now = new Date().toISOString();
-  const result = await db.prepare(`UPDATE customers SET status = ?1, updated_at = ?2
-    WHERE office_id = ?3 AND id = ?4`).bind(status, now, officeId, customerId).run();
-  if (!result.meta.changes) return { ok: false, message: "مشتری در این دفتر پیدا نشد." };
-  await db.prepare(`INSERT INTO audit_events
-    (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
-    VALUES (?1, ?2, ?3, 'customer.status_changed', 'customer', ?4, ?5, ?6)`)
-    .bind(crypto.randomUUID(), officeId, member!.user_id, customerId, JSON.stringify({ status }), now).run();
-  return { ok: true };
+  try {
+    const results = await db.batch([
+      db.prepare(`UPDATE customers SET status = ?1, updated_at = ?2
+        WHERE office_id = ?3 AND id = ?4`).bind(status, now, officeId, customerId),
+      db.prepare(`INSERT INTO audit_events
+        (id, office_id, actor_user_id, event_type, entity_type, entity_id, metadata_json, created_at)
+        SELECT ?1, ?2, ?3, 'customer.status_changed', 'customer', ?4, ?5, ?6
+        WHERE EXISTS (SELECT 1 FROM customers WHERE office_id = ?2 AND id = ?4)`)
+        .bind(crypto.randomUUID(), officeId, member.user_id, customerId, JSON.stringify({ status }), now)
+    ]);
+    if (results.some(result => result.meta.changes !== 1)) {
+      return { ok: false, message: "مشتری در این دفتر پیدا نشد یا تغییر وضعیت کامل نشد." };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "تغییر وضعیت مشتری ثبت نشد؛ هیچ تغییر ناقصی پذیرفته نشد." };
+  }
 }
