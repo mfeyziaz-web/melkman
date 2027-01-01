@@ -238,15 +238,15 @@ export async function updateProperty(
   };
   const values: unknown[] = [];
   const assignments: string[] = [];
+  let dealTypeExpression = "deal_type";
   const moneyKeys = new Set<keyof PropertyInput>(["priceTotalIrr", "mortgageIrr", "rentMonthlyIrr"]);
   for (const key of (Object.keys(input) as (keyof PropertyInput)[]).filter(key => input[key] !== undefined && !moneyKeys.has(key))) {
     const value = input[key];
     values.push(typeof value === "string" ? (value.trim() || (key === "neighborhood" || key === "description" ? null : "")) : value);
-    assignments.push(`${columns[key]} = ?${values.length}`);
+    const placeholder = `?${values.length}`;
+    assignments.push(`${columns[key]} = ${placeholder}`);
+    if (key === "dealType") dealTypeExpression = placeholder;
   }
-  const dealTypeExpression = input.dealType !== undefined
-    ? (values.push(input.dealType), `?${values.length}`)
-    : "deal_type";
   const candidate = (key: "priceTotalIrr" | "mortgageIrr" | "rentMonthlyIrr", column: string) => {
     if (input[key] === undefined) return column;
     values.push(input[key]);
