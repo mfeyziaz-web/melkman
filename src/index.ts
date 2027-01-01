@@ -57,7 +57,13 @@ async function sendTelegramMessage(token: string, chatId: number, text: string):
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text }), signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS)
   });
-  return response.ok;
+  if (!response.ok) return false;
+  try {
+    const payload = await response.json() as { ok?: boolean };
+    return payload.ok === true;
+  } catch {
+    return false;
+  }
 }
 async function getUserId(db: D1Database, telegramUserId: number): Promise<string | null> {
   const user = await db.prepare("SELECT id FROM users WHERE telegram_user_id = ?1")
