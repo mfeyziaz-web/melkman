@@ -3,7 +3,7 @@ import { createProperty, generateListingDraft, listProperties, searchProperties,
 import { createCustomerRequirement, listCustomerRequirements, updateCustomerRequirement, type CustomerRequirementInput } from "./customer-requirement-service.ts";
 import { matchPropertiesToRequirement } from "./property-matching.ts";
 import { parseEditRequirementArguments } from "./customer-requirement-command.ts";
-import { canAttachPropertyMedia, findPropertyMediaBySource, listPropertyMedia, claimTelegramMediaIngest, releaseTelegramMediaIngest, completeTelegramMediaIngest } from "./property-media-service.ts";
+import { canAttachPropertyMedia, findPropertyMediaBySource, listPropertyMedia, claimTelegramMediaIngest, releaseTelegramMediaIngest, stageTelegramMediaArchive, completeTelegramMediaIngest } from "./property-media-service.ts";
 import { decorateGuidedMessage, handleGuidedTelegramUpdate } from "./guided-telegram.ts";
 import { copyTelegramPhotoToArchive, sendArchivedPhotoAlbum, type TelegramPhotoSize } from "./telegram-media-archive.ts";
 interface HealthResponse { service: "MELKMAN"; status: "ok"; version: string; }
@@ -463,20 +463,41 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
         } else if (claim.status === "busy") {
           reply = "درخواست این عکس در حال پردازش است؛ کمی بعد دوباره بررسی کنید.";
         } else {
-          const archived = await copyTelegramPhotoToArchive(
-            env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, message.photo
-          );
-          if (!archived.ok) {
-            await releaseTelegramMediaIngest(env.DB, officeId, propertyId, chatId, message.message_id, claim.leaseToken);
-            reply = archived.message;
-          } else {
+          let archivedRef = claim.archived;
+          if (!archivedRef) {
+            const archiveCaption = [
+              "🏡 MELKMAN",
+              `office_id: ${officeId}`,
+              `property_id: ${propertyId}`,
+              `source_chat_id: ${chatId}`,
+              `source_message_id: ${message.message_id}`,
+              "media_kind: photo"
+            ].join("\\n");
+            const archived = await copyTelegramPhotoToArchive(
+              env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ARCHIVE_CHAT_ID, message.photo, fetch,
+              archiveCaption
+            );
+            if (!archived.ok) {
+              await releaseTelegramMediaIngest(env.DB, officeId, propertyId, chatId, message.message_id, claim.leaseToken);
+              reply = archived.message;
+            } else {
+              archivedRef = { telegramFileId: archived.archived.fileId, archiveMessageId: archived.archived.archiveMessageId };
+              const staged = await stageTelegramMediaArchive(
+                env.DB, officeId, propertyId, chatId, message.message_id, claim.leaseToken, archivedRef
+              );
+              if (!staged) {
+                reply = "عکس به آرشیو منتقل شد، اما ذخیرهٔ مرحله‌ای شناسهٔ آرشیو ناموفق بود. برای جلوگیری از عکس تکراری، لطفاً آن را دوباره ارسال نکنید و مدیر بررسی کند.";
+              }
+            }
+          }
+          if (archivedRef) {
             const saved = await completeTelegramMediaIngest(
               env.DB, officeId, propertyId, telegramUserId, chatId, message.message_id, claim.leaseToken,
-              { telegramFileId: archived.archived.fileId, mediaKind: "photo", archiveMessageId: archived.archived.archiveMessageId }
+              { telegramFileId: archivedRef.telegramFileId, mediaKind: "photo", archiveMessageId: archivedRef.archiveMessageId }
             );
             reply = saved.ok
               ? "عکس با موفقیت در آرشیو خصوصی ذخیره و به پروندهٔ ملک متصل شد."
-              : "عکس به آرشیو منتقل شد، اما ثبت نهایی ناموفق بود. برای بازیابی، مدیر باید بررسی کند؛ لطفاً عکس را فعلاً دوباره ارسال نکنید.";
+              : "عکس در آرشیو ثبت شده و شناسهٔ آن نگهداری شد؛ ثبت نهایی در پرونده ناموفق بود. تلاش بعدی بدون کپی دوباره ادامه می‌یابد.";
           }
         }
       }
