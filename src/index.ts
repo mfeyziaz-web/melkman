@@ -483,7 +483,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       reply = await handleCommand(text, telegramUserId, chatId, env);
     } else if (typeof caption === "string" && Array.isArray(message?.photo) && typeof message?.message_id === "number") {
       const parsed = parseCommand(caption);
-      const parts = parsed.argument.split(/\\s+/).filter(Boolean);
+      const parts = parsed.argument.split(/\s+/).filter(Boolean);
       const [officeId = "", propertyId = ""] = parts;
       if (parsed.command !== "/addphoto" || parts.length !== 2 ||
           !/^[0-9a-f-]{36}$/i.test(officeId) || !/^[0-9a-f-]{36}$/i.test(propertyId)) {
