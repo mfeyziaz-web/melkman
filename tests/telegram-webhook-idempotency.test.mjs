@@ -82,3 +82,25 @@ test("repeated Telegram update does not repeat the office-creation side effect",
     assert.match(sentMessages[1].text, /قبلاً پردازش شده است/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("failed reply delivery does not allow a retry to repeat the command side effect", async () => {
+  const originalFetch = globalThis.fetch;
+  let deliveryAttempts = 0;
+  globalThis.fetch = async (_input, init) => {
+    deliveryAttempts += 1;
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (deliveryAttempts === 1) return Response.json({ ok: false, description: "temporary delivery failure" });
+    return Response.json({ ok: true, result: { message_id: 2 } });
+  };
+  try {
+    const db = receiptDb();
+    const update = { update_id: 778, message: { text: "/newoffice دفتر آزمایشی", from: { id: 12345 }, chat: { id: 12345 } } };
+    const first = await invoke(update, db);
+    const second = await invoke(update, db);
+    assert.equal(first.status, 502);
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).duplicate, true);
+    assert.equal(db.sentBatches.count, 1);
+    assert.equal(deliveryAttempts, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
