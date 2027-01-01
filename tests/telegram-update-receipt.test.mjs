@@ -32,11 +32,11 @@ test("claims a new Telegram update and completes it once", async () => {
   } finally { sqlite.close(); }
 });
 
-test("does not grant a concurrent claim while the first lease is active", async () => {
+test("does not grant a concurrent claim while the five-minute lease is active", async () => {
   const { sqlite, db } = fixture();
   try {
     assert.equal((await claimTelegramUpdate(db, 202, new Date("2027-01-01T00:00:00.000Z"))).status, "claimed");
-    assert.equal((await claimTelegramUpdate(db, 202, new Date("2027-01-01T00:00:10.000Z"))).status, "busy");
+    assert.equal((await claimTelegramUpdate(db, 202, new Date("2027-01-01T00:04:59.000Z"))).status, "busy");
   } finally { sqlite.close(); }
 });
 
@@ -44,7 +44,7 @@ test("reclaims an expired lease and rejects completion by the old owner", async 
   const { sqlite, db } = fixture();
   try {
     const first = await claimTelegramUpdate(db, 303, new Date("2027-01-01T00:00:00.000Z"));
-    const second = await claimTelegramUpdate(db, 303, new Date("2027-01-01T00:02:00.000Z"));
+    const second = await claimTelegramUpdate(db, 303, new Date("2027-01-01T00:05:01.000Z"));
     assert.equal(first.status, "claimed");
     assert.equal(second.status, "claimed");
     if (first.status === "claimed" && second.status === "claimed") {
