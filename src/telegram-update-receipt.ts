@@ -13,6 +13,11 @@ export async function claimTelegramUpdate(
 ): Promise<TelegramUpdateClaim> {
   if (!Number.isSafeInteger(updateId) || updateId < 0) throw new Error("Invalid Telegram update ID");
   const timestamp = now.toISOString();
+  const completedRetentionCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  // Keep the deduplication table bounded without deleting active processing leases.
+  await db.prepare(`DELETE FROM telegram_update_receipts
+    WHERE status = 'completed' AND updated_at < ?1`)
+    .bind(completedRetentionCutoff).run();
   const leaseToken = crypto.randomUUID();
   const leaseExpiresAt = new Date(now.getTime() + LEASE_MS).toISOString();
   const result = await db.prepare(`INSERT INTO telegram_update_receipts
