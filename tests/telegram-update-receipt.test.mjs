@@ -44,7 +44,7 @@ test("reclaims an expired lease and rejects completion by the old owner", async 
   const { sqlite, db } = fixture();
   try {
     const first = await claimTelegramUpdate(db, 303, new Date("2027-01-01T00:00:00.000Z"));
-    const second = await claimTelegramUpdate(db, 303, new Date("2027-01-01T00:05:01.000Z"));
+    const second = await claimTelegramUpdate(db, 303, new Date("2027-01-01T00:05:00.000Z"));
     assert.equal(first.status, "claimed");
     assert.equal(second.status, "claimed");
     if (first.status === "claimed" && second.status === "claimed") {
