@@ -145,6 +145,8 @@ test("property edit and status changes batch their audit events", async () => {
   assert.equal(edited.calls.length, 3);
   assert.ok(edited.calls[1].sql.includes("UPDATE properties"));
   assert.ok(edited.calls[2].sql.includes("property.updated"));
+  assert.deepEqual(edited.calls[2].statement.values[4], JSON.stringify({ changed_fields: ["areaSqm"] }));
+  assert.equal(edited.calls[2].statement.values[4].includes("90"), false, "audit metadata must not store raw property values");
 
   const statusDb = makeDb();
   const statusResult = await updatePropertyStatus(statusDb, "office-a", 123, "property-1", "active");
