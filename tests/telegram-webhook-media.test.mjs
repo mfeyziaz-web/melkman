@@ -6,7 +6,7 @@ const officeId = "11111111-1111-4111-8111-111111111111";
 const propertyId = "22222222-2222-4222-8222-222222222222";
 const secret = "test-webhook-secret";
 
-function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershipStatus = "active") {
+function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershipStatus = "active", stageChanges = 1) {
   const calls = [];
   let ingest = null;
   let insertedMedia = null;
@@ -43,11 +43,11 @@ function mockDb(role = "agent", propertyExists = true, mediaRows = [], membershi
             return { meta: { changes: 1 } };
           }
           if (sql.includes("SET telegram_file_id")) {
-            if (ingest && ingest.lease_token === statement.values[7]) {
+            if (stageChanges === 1 && ingest && ingest.lease_token === statement.values[7]) {
               ingest.telegram_file_id = statement.values[0];
               ingest.archive_message_id = statement.values[1];
             }
-            return { meta: { changes: 1 } };
+            return { meta: { changes: stageChanges } };
           }
           if (sql.includes("SET lease_expires_at")) {
             if (ingest && ingest.lease_token === statement.values[5]) ingest.lease_expires_at = statement.values[0];
@@ -131,6 +131,8 @@ test("photo webhook archives the image and stores the confirmed archive referenc
     assert.match(archiveUpload.body.caption, /office_id: /);
     assert.match(archiveUpload.body.caption, /property_id: /);
     assert.match(archiveUpload.body.caption, /source_message_id: 77/);
+    assert.ok(archiveUpload.body.caption.includes("\n"));
+    assert.equal(archiveUpload.body.caption.includes("\\n"), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -251,4 +253,30 @@ test("duplicate webhook delivery reuses the completed media claim without copyin
     assert.equal((await invoke(photoUpdate(), db)).status, 200);
     assert.equal(requests.filter(item => item.url.endsWith("/sendPhoto")).length, 1);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("failed archive-reference staging does not attempt final property-media registration", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (url.endsWith("/sendPhoto")) {
+      return Response.json({ ok: true, result: { message_id: 901, photo: [
+        { file_id: "staged-failed-file", width: 1280, height: 960 }
+      ] } });
+    }
+    return Response.json({ ok: true, result: { message_id: 902 } });
+  };
+  try {
+    const db = mockDb("agent", true, [], "active", 0);
+    const response = await invoke(photoUpdate(), db);
+    assert.equal(response.status, 200);
+    assert.equal(requests.filter(item => item.url.endsWith("/sendPhoto")).length, 1);
+    assert.equal(db.calls.some(call => call.sql.startsWith("INSERT INTO property_media")), false);
+    assert.equal(db.calls.some(call => call.sql.includes("SET status = 'completed'")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
