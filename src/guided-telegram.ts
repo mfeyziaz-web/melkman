@@ -130,8 +130,23 @@ export async function handleGuidedTelegramUpdate(update:GuidedUpdate,env:GuidedE
   }
   if(action==="done"&&session.step==="photos"){await deleteGuidedSession(env.DB,cb.from.id,token);return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ثبت ملک و عکس‌ها به پایان رسید."};}
   if(action==="skip"&&(session.step==="bedrooms"||session.step==="price"||session.step==="rent_monthly"||session.step==="description")){
+   const editSnapshot=session.draft.__editSnapshot;
+   const editedStep=session.step;
    const advanced=advanceGuidedRegistration(session,"رد کردن");if(!advanced.ok)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:advanced.message};
-   Object.assign(session,advanced.session);const saved=await saveGuidedSession(env.DB,cb.from.id,session);
+   Object.assign(session,advanced.session);
+   if(editSnapshot){
+    let original:StoredGuidedSession["draft"]|null=null;
+    try{original=JSON.parse(editSnapshot) as StoredGuidedSession["draft"];}catch{}
+    if(original){
+     const field=editedStep==="bedrooms"?"bedrooms":editedStep==="price"?(session.draft.dealType==="rent"||session.draft.dealType==="mortgage"?"mortgageIrr":"priceIrr"):editedStep==="rent_monthly"?"rentMonthlyIrr":"description";
+     const value=session.draft[field];
+     session.draft={...original,[field]:value};
+     if(value===undefined)delete session.draft[field];
+     delete session.draft.__editSnapshot;
+     session.step="review";
+    }
+   }
+   const saved=await saveGuidedSession(env.DB,cb.from.id,session);
    if(!saved)return {handled:true,chatId,callbackId:cb.id,editMessageId,text:"ذخیرهٔ این مرحله ناموفق بود. لطفاً دوباره /start را بزنید تا وضعیت ذخیره‌شده بازیابی شود."};
    return {handled:true,chatId,callbackId:cb.id,editMessageId,text:promptFor(session),keyboard:nextKeyboard(session)};
   }
