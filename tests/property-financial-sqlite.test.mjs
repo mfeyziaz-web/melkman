@@ -52,19 +52,31 @@ function createFixture() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
     PRAGMA foreign_keys = ON;
+    CREATE TABLE offices (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      timezone TEXT NOT NULL DEFAULT 'Asia/Tehran',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
-      telegram_user_id TEXT NOT NULL UNIQUE
+      telegram_user_id TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
     CREATE TABLE office_memberships (
       office_id TEXT NOT NULL,
       user_id TEXT NOT NULL REFERENCES users(id),
       role TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'active',
-      PRIMARY KEY (office_id, user_id)
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (office_id, user_id),
+      FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
     );
     CREATE TABLE properties (
-      id TEXT PRIMARY KEY,
+      id TEXT NOT NULL,
       office_id TEXT NOT NULL,
       property_code TEXT NOT NULL,
       deal_type TEXT NOT NULL,
@@ -79,21 +91,30 @@ function createFixture() {
       description TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
-      UNIQUE (office_id, property_code)
+      PRIMARY KEY (office_id, id),
+      UNIQUE (office_id, property_code),
+      FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE
     );
     CREATE TABLE audit_events (
-      id TEXT PRIMARY KEY,
+      id TEXT NOT NULL,
       office_id TEXT NOT NULL,
-      actor_user_id TEXT NOT NULL,
+      actor_user_id TEXT,
       event_type TEXT NOT NULL,
       entity_type TEXT NOT NULL,
       entity_id TEXT NOT NULL,
-      metadata_json TEXT,
-      created_at TEXT NOT NULL
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (office_id, id),
+      FOREIGN KEY (office_id) REFERENCES offices(id) ON DELETE CASCADE,
+      FOREIGN KEY (office_id, actor_user_id)
+        REFERENCES office_memberships(office_id, user_id) ON DELETE RESTRICT
     );
-    INSERT INTO users (id, telegram_user_id) VALUES ('user-a', '123');
-    INSERT INTO office_memberships (office_id, user_id, role, status)
-      VALUES ('office-a', 'user-a', 'owner', 'active');
+    INSERT INTO offices (id, name, created_at, updated_at)
+      VALUES ('office-a', 'Office A', '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
+    INSERT INTO users (id, telegram_user_id, created_at, updated_at)
+      VALUES ('user-a', '123', '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z');
+    INSERT INTO office_memberships (office_id, user_id, role, status, created_at)
+      VALUES ('office-a', 'user-a', 'owner', 'active', '2026-12-30T00:00:00Z');
     INSERT INTO properties
       (id, office_id, property_code, deal_type, property_type, status,
        price_total_irr, mortgage_irr, rent_monthly_irr, created_at, updated_at)
