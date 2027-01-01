@@ -137,7 +137,7 @@ export async function removePropertyMedia(
 
 
 export type TelegramMediaClaim =
-  | { status: "claimed"; leaseToken: string }
+  | { status: "claimed"; leaseToken: string; archived?: { telegramFileId: string; archiveMessageId: string } }
   | { status: "completed"; mediaId: string | null }
   | { status: "busy" };
 
@@ -162,17 +162,42 @@ export async function claimTelegramMediaIngest(
       AND telegram_media_ingest.lease_expires_at <= ?7`)
     .bind(officeId, propertyId, String(sourceChatId), sourceMessageId,
       leaseToken, expires, now).run();
-  const row = await db.prepare(`SELECT status, lease_token, id
+  const row = await db.prepare(`SELECT status, lease_token, id, telegram_file_id, archive_message_id
     FROM telegram_media_ingest
     WHERE office_id = ?1 AND property_id = ?2 AND source_chat_id = ?3 AND source_message_id = ?4`)
     .bind(officeId, propertyId, String(sourceChatId), sourceMessageId)
-    .first<{status: "pending" | "completed"; lease_token: string | null; id?: string}>();
+    .first<{status: "pending" | "completed"; lease_token: string | null; id?: string;
+      telegram_file_id?: string | null; archive_message_id?: string | null}>();
   if (row?.status === "completed") {
     const media = await findPropertyMediaBySource(db, officeId, propertyId, sourceChatId, sourceMessageId);
     return { status: "completed", mediaId: media };
   }
-  if (row?.status === "pending" && row.lease_token === leaseToken) return { status: "claimed", leaseToken };
+  if (row?.status === "pending" && row.lease_token === leaseToken) {
+    const archived = row.telegram_file_id && row.archive_message_id
+      ? { telegramFileId: row.telegram_file_id, archiveMessageId: row.archive_message_id }
+      : undefined;
+    return { status: "claimed", leaseToken, ...(archived ? { archived } : {}) };
+  }
   return { status: "busy" };
+}
+
+export async function stageTelegramMediaArchive(
+  db: D1Database, officeId: string, propertyId: string, sourceChatId: number,
+  sourceMessageId: number, leaseToken: string,
+  archived: { telegramFileId: string; archiveMessageId: string }
+): Promise<boolean> {
+  if (!archived.telegramFileId.trim() || archived.telegramFileId.length > 512 ||
+      !archived.archiveMessageId.trim() || archived.archiveMessageId.length > 64) return false;
+  const now = new Date().toISOString();
+  const result = await db.prepare(`UPDATE telegram_media_ingest
+    SET telegram_file_id = ?1, archive_message_id = ?2, updated_at = ?3
+    WHERE office_id = ?4 AND property_id = ?5 AND source_chat_id = ?6
+      AND source_message_id = ?7 AND status = 'pending' AND lease_token = ?8
+      AND lease_expires_at > ?3
+      AND (telegram_file_id IS NULL OR (telegram_file_id = ?1 AND archive_message_id = ?2))`)
+    .bind(archived.telegramFileId, archived.archiveMessageId, now, officeId, propertyId,
+      String(sourceChatId), sourceMessageId, leaseToken).run();
+  return result.meta.changes === 1;
 }
 
 export async function releaseTelegramMediaIngest(
