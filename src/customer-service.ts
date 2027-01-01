@@ -1,5 +1,5 @@
 import type { OfficeRole } from "./access-policy.js";
-import { isValidCustomerCiphertextEnvelope } from "./customer-crypto.js";
+import { isValidCustomerCiphertextEnvelope } from "./customer-crypto.ts";
 
 export type CustomerKind = "buyer" | "seller" | "tenant" | "landlord" | "other";
 export type CustomerStatus = "active" | "inactive" | "blocked";
